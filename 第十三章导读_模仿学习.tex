@@ -1,0 +1,191 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\begin{document}
+\input{第十三章导读_模仿学习_设置.tex}
+\maketitle
+\vspace{-2.5em}
+
+\begin{kbox}
+与标准 RL 不同，\textbf{模仿学习}（Imitation Learning, IL）中学习者接触不到真实奖励（或代价）函数，取而代之的是\textbf{专家示范}；通常假设专家近似最优化底层奖励，目标是利用示范学出表现不逊于专家的策略。本章考察三种设定并比较其统计性质：(1) \textbf{纯离线}——只有专家示范、不允许再与真实环境交互（行为克隆 BC，步数依赖二次）；(2) \textbf{混合}——有专家示范且可与真实环境交互/已知转移（DM-ST 与最大熵逆强化学习 MaxEnt-IRL，步数依赖降为线性）；(3) \textbf{交互式}——训练期间可随时询问专家、且可访问真实奖励（AggreVaTe）。贯穿全章的主线是\textbf{分布偏移与误差复合}：离线模仿的根本困难在于策略执行时会遇到训练分布之外的状态，而不同层次的交互能力决定了这一困难能被缓解到何种程度。
+\end{kbox}
+
+\section{设定}
+
+有限步数 MDP $M=(\bS,\bA,r,\mu,P,H)$，奖励 $r$ 对学习者\textbf{未知}。专家表示为闭环策略 $\pi^{\star}:\bS\to\Delta(\bA)$；为分析简便假设 $\pi^{\star}$ 正是 $M$ 关于真实奖励的最优策略。目标是学出 $\pih:\bS\to\Delta(\bA)$ 使 $V^{\pih}$ 接近 $V^{\star}$。记 $d^{\pi}$ 为策略 $\pi$ 在 $M$ 中的状态--动作访问分布。学习者拥有事先收集的专家数据集 $\{(s^{\star}_i,a^{\star}_i)\}_{i=1}^{M}$，其中 $(s^{\star}_i,a^{\star}_i)\sim d^{\pi^{\star}}$。
+
+\section{离线 IL：行为克隆（BC）}
+
+取策略类 $\Pi=\{\pi:\bS\to\Delta(\bA)\}$，作可实现假设（\textbf{假设 13.1}：$\pi^{\star}\in\Pi$），并设 $\Pi$ 离散（样本复杂度只按 $\ln|\Pi|$ 缩放）。BC 是最简单的 IL 算法——只用专家数据、无需任何进一步交互，经由\textbf{向监督学习（最大似然估计 MLE）的归约}求解：
+\[
+\pih=\arg\max_{\pi\in\Pi}\sum_{i=1}^{M}\ln\pi(a^{\star}_i\mid s^{\star}_i)\quad(\text{式 13.1}).
+\]
+
+\begin{kbox}
+\textbf{定理 13.2（MLE 保证）}\quad 以概率至少 $1-\delta$：
+\[
+\E_{s\sim d^{\pi^{\star}}}\big\|\pih(\cdot\mid s)-\pi^{\star}(\cdot\mid s)\big\|_{\tv}^{2}\;\le\;\frac{2\ln(|\Pi|/\delta)}{M}.
+\]
+（经典 MLE 分析；详细证明原书指向 Agarwal 等 (2020b) 附录 E 定理 21。）
+
+\medskip
+\textbf{定理 13.3（BC 的样本复杂度）}\quad 以概率至少 $1-\delta$，BC 返回的 $\pih$ 满足
+\[
+V^{\star}-V^{\pih}\;\le\;\frac{3}{(1-\gamma)^{2}}\sqrt{\frac{\ln(|\Pi|/\delta)}{M}}.
+\]
+\end{kbox}
+
+\textbf{证明思路}：从性能差分引理出发，并利用 $\E_{a\sim\pi(\cdot\mid s)}A^{\pi}(s,a)=0$ 这一事实“配平”：
+\[
+(1-\gamma)\big(V^{\star}-V^{\pih}\big)=\E_{s\sim d^{\pi^{\star}}}\Big[\E_{a\sim\pi^{\star}(\cdot\mid s)}A^{\pih}(s,a)-\E_{a\sim\pih(\cdot\mid s)}A^{\pih}(s,a)\Big]
+\le\frac{1}{1-\gamma}\,\E_{s\sim d^{\pi^{\star}}}\big\|\pi^{\star}(\cdot\mid s)-\pih(\cdot\mid s)\big\|_{1},
+\]
+其中用了 $\sup|A^{\pi}|\le\frac{1}{1-\gamma}$；再由 $(\E[x])^{2}\le\E[x^{2}]$ 与 $\|\cdot\|_{1}=2\|\cdot\|_{\tv}$ 接上定理 13.2 即得。
+
+\paragraph{分布偏移与误差复合。}关键局限：BC 只保证 $\pih$ 在 $d^{\pi^{\star}}$ 之下接近专家；在 $d^{\pi^{\star}}$ 的支撑之外没有任何保证。执行时 $\pih$ 是在\textbf{自己诱导的}分布 $d^{\pih}$ 上做预测，而非训练分布 $d^{\pi^{\star}}$——这就是文献中的\textbf{分布偏移}问题。由此产生的对有效步数 $1/(1-\gamma)$ 的\textbf{二次}依赖在最坏情形下不可避免（Ross 与 Bagnell 2010）。
+
+\section{混合设定：统计收益与算法}
+
+核心问题：若已知底层 MDP 的转移 $P$（奖励仍未知），能否改进 BC？——\textbf{已知转移在专家示范之外带来什么好处？}答案：步数依赖应从二次降到\textbf{线性}。直觉是：已知转移让我们能“测试”当前策略离专家示范有多远，并利用转移做规划向示范靠拢。
+
+本节给出一个统计上高效、但计算上不可行的算法，用以从信息论上论证“与已知转移交互确实优于 BC”；下一节的 MaxEnt-IRL 则是同一设定下流行且计算可行的算法。
+
+\paragraph{DM-ST 算法（Scheff\'e 锦标赛式分布匹配）。}沿用 BC 的策略类与可实现假设。已知 $P$ 时，信息论上每个 $\pi$ 的 $d^{\pi}$ 都可用（尽管大规模 MDP 中计算不可行）。对任意两个策略 $\pi,\pi'$，定义\textbf{见证函数}
+\[
+f_{\pi,\pi'}:=\arg\max_{f:\|f\|_{\infty}\le1}\Big[\E_{(s,a)\sim d^{\pi}}f(s,a)-\E_{(s,a)\sim d^{\pi'}}f(s,a)\Big],
+\qquad
+\bF:=\{f_{\pi,\pi'}:\pi\ne\pi'\in\Pi\},\quad|\bF|\le|\Pi|^{2}.
+\]
+DM-ST 选择
+\[
+\pih\in\arg\min_{\pi\in\Pi}\;\max_{f\in\bF}\;\Big[\E_{(s,a)\sim d^{\pi}}f(s,a)-\frac{1}{M}\sum_{i=1}^{M}f(s^{\star}_i,a^{\star}_i)\Big].
+\]
+
+\begin{kbox}
+\textbf{定理 13.4（DM-ST 的样本复杂度）}\quad 以概率至少 $1-\delta$，DM-ST 找到的 $\pih$ 满足
+\[
+V^{\star}-V^{\pih}\;\le\;\frac{4}{1-\gamma}\sqrt{\frac{2\ln|\Pi|+\ln\frac{1}{\delta}}{M}}.
+\]
+\end{kbox}
+
+\textbf{证明思路}：本质是对规模 $|\Pi|^{2}$ 的 $\bF$ 做一致收敛。第一步的关键恒等式：对每个 $\pi\in\Pi$，
+\[
+\max_{f\in\bF}\big[\E_{d^{\pi}}f-\E_{d^{\star}}f\big]=\max_{\|f\|_{\infty}\le1}\big[\E_{d^{\pi}}f-\E_{d^{\star}}f\big]=\|d^{\pi}-d^{\pi^{\star}}\|_{1},
+\]
+因为 $\bF$ 恰好包含实现该最大值的见证函数（变分表示）。Hoeffding 加对 $\bF$ 的并联界给出经验均值与 $\E_{d^{\star}}f$ 的一致偏差 $\epsilon_{\mathrm{stat}}=2\sqrt{\ln(|\bF|/\delta)/M}$。然后经一串标准的“换见证函数 + 用 $\pih$ 的最优性（专家 $\pi^{\star}\in\Pi$ 也是候选）”的不等式链，得 $\|d^{\pih}-d^{\star}\|_{1}\le2\epsilon_{\mathrm{stat}}$；最后用 $V^{\pi}=\E_{(s,a)\sim d^{\pi}}[r(s,a)]/(1-\gamma)$ 与 $|r|\le1$ 把占用测度的 $\ell_1$ 距离换成值差。\textbf{结论确认了已知转移的统计收益：DM-ST 的误差只随步数线性缩放，而非 BC 的二次。}
+
+\subsection{推广到不可知设定}
+
+若 $\pi^{\star}\notin\Pi$，DM-ST 原样运行仍有保证：
+
+\begin{kbox}
+\textbf{定理 13.5（DM-ST 的不可知保证）}\quad 设 $\Pi$ 有限但 $\pi^{\star}\notin\Pi$。以概率至少 $1-\delta$：
+\[
+V^{\star}-V^{\pih}\;\le\;\frac{1}{1-\gamma}\|d^{\pih}-d^{\star}\|_{1}
+\;\le\;\frac{3}{1-\gamma}\min_{\pi\in\Pi}\|d^{\pi}-d^{\star}\|_{1}+\widetilde{O}\!\left(\frac{1}{1-\gamma}\sqrt{\frac{\ln|\Pi|+\ln(1/\delta)}{M}}\right).
+\]
+\end{kbox}
+
+\textbf{证明思路}：记 $\tilde\pi$ 为类内占用测度最接近专家者，对 $\|d^{\pih}-d^{\star}\|_{1}$ 做三角分解 $\le\|d^{\pih}-d^{\tilde\pi}\|_{1}+\|d^{\tilde\pi}-d^{\star}\|_{1}$；第一项用见证函数的变分表示展开，反复插入经验均值、换见证函数、用 $\pih$ 对经验目标的最优性（此时与 $\tilde\pi$ 比较），配合对 $\bF$ 的 Hoeffding 一致界，最终归并为 $3\|d^{\tilde\pi}-d^{\star}\|_{1}+4\sqrt{\ln(|\bF|/\delta)/M}$。与可实现情形相比多出与 $\min_{\pi}\|d^{\pi}-d^{\star}\|_{1}$ 相关的一项，且步数依赖仍是线性；系数 3 在 Scheff\'e 型估计中一般不可去除（Devroye 与 Lugosi 2012）。
+
+\section{最大熵逆强化学习（MaxEnt-IRL）}
+
+与 BC 一样有专家数据 $D^{\star}=\{(s^{\star}_i,a^{\star}_i)\}\sim d^{\pi^{\star}}$；与 BC 不同的是假设\textbf{转移已知}（给定代价函数即可做规划）。另给定特征映射 $\phi:\bS\times\bA\to\R^{d}$（可推广到 RKHS 的无穷维），假设真实代价 $c(s,a)=\theta^{\star}\cdot\phi(s,a)$、$\|\theta^{\star}\|_2\le1$、$\theta^{\star}$ 未知。目标：找 $\pi$ 使其在真实代价下的表现与专家相当，即 $\E_{d^{\pi}}[\theta^{\star}\cdot\phi]\approx\E_{d^{\pi^{\star}}}[\theta^{\star}\cdot\phi]$。本节聚焦有限步数；记 $\rho_{\pi}(\tau)$ 为 $\pi$ 诱导的轨迹分布。
+
+\subsection{表述与最大熵原理}
+
+MaxEnt-IRL 提出如下策略优化程序：在\textbf{矩匹配约束}下最大化轨迹分布的熵：
+\[
+\max_{\pi}\;-\sum_{\tau}\rho_{\pi}(\tau)\ln\rho_{\pi}(\tau)
+\qquad\text{s.t.}\quad
+\E_{(s,a)\sim d^{\pi}}\phi(s,a)=\frac{1}{N}\sum_{i}\phi(s^{\star}_i,a^{\star}_i).
+\]
+右端是 $\E_{d^{\pi^{\star}}}\phi$ 的无偏估计。满足矩匹配约束的策略可能有很多，且\textbf{任何可行解在真实代价 $\theta^{\star}\cdot\phi$ 下都自动达到专家的表现}（因为代价线性于被匹配的特征）；最大熵目标的作用是保证解唯一。利用马尔可夫性可证：最大化轨迹熵等价于 $\arg\max_{\pi}\,-\E_{(s,a)\sim d^{\pi}}\ln\pi(a\mid s)$，于是程序可改写为式 (13.2)--(13.3)：$\min_{\pi}\E_{d^{\pi}}\ln\pi(a\mid s)$，约束同上。
+
+\subsection{算法}
+
+把约束换成期望形式（差异可由标准集中不等式控制），引入拉格朗日乘子：
+\[
+\min_{\pi}\;\E_{d^{\pi}}\ln\pi(a\mid s)+\max_{\theta}\Big(\E_{d^{\pi}}\theta^{\top}\phi-\E_{d^{\pi^{\star}}}\theta^{\top}\phi\Big),
+\]
+含义清晰：\textbf{在轨迹分布的（负）熵正则下，最小化 $d^{\pi}$ 与 $d^{\pi^{\star}}$ 之间的 MMD}。由极小极大定理交换次序后得到自然的交替算法：
+\begin{itemize}
+\item \textbf{$\pi$ 的最优响应（熵正则规划）}：给定 $\theta$，求解 $\arg\min_{\pi}\E_{d^{\pi}}\big[\theta^{\top}\phi(s,a)+\ln\pi(a\mid s)\big]$（式 13.4）——以 $\theta^{\top}\phi$ 为代价、带负熵正则的规划问题；
+\item \textbf{$\theta$ 的投影梯度上升}：给定 $\pi$，梯度就是期望特征之差，更新 $\theta\leftarrow\theta+\eta\big(\E_{d^{\pi}}\phi-\E_{d^{\pi^{\star}}}\phi\big)$（式 13.5）。
+\end{itemize}
+
+\begin{kbox}
+\textbf{算法 10（MaxEnt-IRL）}\quad 输入专家数据、MDP $M$、参数 $\beta,\eta,N$；初始化 $\|\theta_0\|_2\le1$。迭代 $t=1,2,\dots$：(1) 以代价 $\theta_t^{\top}\phi$ 做熵正则规划得 $\pi_t\in\arg\min_{\pi}\E_{d^{\pi}}[\theta_t^{\top}\phi(s,a)+\beta\ln\pi(a\mid s)]$；(2) 在 $M$ 中执行 $\pi_t$ 采样 $\{(s_i,a_i)\}_{i=1}^{N}\sim d^{\pi_t}$；(3) 随机梯度更新 $\theta'=\theta_t+\eta\big[\frac1N\sum_i\phi(s_i,a_i)-\frac1M\sum_i\phi(s^{\star}_i,a^{\star}_i)\big]$——即当前策略与专家的经验平均特征之差。
+\end{kbox}
+
+\subsection{最大熵 RL：实现式 (13.4) 的规划或然器}
+
+该熵正则规划可用动态规划以值迭代方式实现；这一内容超出模仿学习框架本身也有独立意义——最大熵正则规划在 RL 中应用广泛，并与“RL 即推断”框架紧密相连。记 $c(s,a)=\theta\cdot\phi(s,a)$，目标 $\arg\min_{\pi}\E_{d^{\pi}}[c(s,a)+\ln\pi(a\mid s)]$。
+
+从末层 $h=H-1$ 出发：$Q^{\pi}_{H-1}(s,a)=c(s,a)+\ln\pi(a\mid s)$，逐状态求解 $V^{\star}_{H-1}(s)=\min_{\rho\in\Delta(\bA)}\sum_a\rho(a)\,[c(s,a)+\ln\rho(a)]$；对 $\rho$ 求梯度置零可解出
+\[
+\pi^{\star}_{H-1}(a\mid s)\propto\exp\big(-c(s,a)\big),
+\qquad
+V^{\star}_{H-1}(s)=-\ln\!\Big(\sum_{a}\exp(-c(s,a))\Big),
+\]
+即用 \textbf{softmin} 取代通常的 $\min$（此处在最小化代价）。一般层同构：定义 $Q^{\star}_{h}(s,a)=c(s,a)+\E_{s'\sim P(\cdot\mid s,a)}V^{\star}_{h+1}(s')$，同样的逐状态优化给出
+
+\begin{kbox}
+\textbf{软值迭代（Soft Value Iteration）}\quad
+\[
+Q^{\star}_{H-1}(s,a)=c(s,a);\qquad
+\pi^{\star}_{h}(a\mid s)\propto\exp\big(-Q^{\star}_{h}(s,a)\big)\ (\text{式 13.7});\qquad
+V^{\star}_{h}(s)=-\ln\!\Big(\sum_{a}\exp\big(-Q^{\star}_{h}(s,a)\big)\Big).
+\]
+反向执行到 $h=0$ 即得全部最优策略，均为式 (13.7) 的 softmax（对代价的 softmin）形式。
+\end{kbox}
+
+\section{交互式模仿学习：AggreVaTe 及其对离线 IL 的统计优势}
+
+设定：训练期间可\textbf{随时询问专家}，且可访问真实奖励信号。取离散可实现策略类 $\Pi$，在其凸包 $\Delta(\Pi)$ 上决策——每个 $\rho\in\Delta(|\Pi|)$ 对应一个混合策略 $\pi_{\rho}$。假设对任意状态 $s$，一次专家查询返回所有动作的优势 $A^{\star}(s,a),\forall a$（严格说一次查询得不到整个向量，但可用重要性加权从一次专家滚出得到 $A^{\star}(s,\cdot)$ 的无偏估计；为分析简便按整向量处理）。
+
+\begin{kbox}
+\textbf{算法 11（AggreVaTe）}\quad 初始化 $\rho_0$ 为均匀分布。每轮 $t$：(1) 采样 $s_t\sim d^{\pi_{\rho_t}}$；(2) 询问专家得 $A^{\star}(s_t,a),\forall a$；(3) 策略更新
+\[
+\rho_{t+1}=\arg\max_{\rho\in\Delta(|\Pi|)}\;\sum_{j=0}^{t}\sum_{i=1}^{|\Pi|}\rho[i]\,\E_{a\sim\pi_i(\cdot\mid s_j)}A^{\star}(s_j,a)\;-\;\lambda\sum_{i}\rho[i]\ln\rho[i].
+\]
+\end{kbox}
+
+\textbf{在线学习视角}：记 $\ell_t(\rho)=\sum_i\rho[i]\,\E_{a\sim\pi_i(\cdot\mid s_t)}A^{\star}(s_t,a)$（关于 $\rho$ 线性、依赖当轮状态 $s_t$）。AggreVaTe 本质上就是对线性损失序列运行\textbf{带熵正则的 Follow-the-Regularized-Leader（FTRL）}。记 $c=\sup_{s,a}|A^{\star}(s,a)|$，FTRL 的确定性悔界（式 13.8）为 $\max_{\rho}\sum_t\ell_t(\rho)-\sum_t\ell_t(\rho_t)\le c\sqrt{\log(|\Pi|)\,T}$。
+
+\begin{kbox}
+\textbf{定理 13.6（AggreVaTe 的样本复杂度）}\quad 记 $c=\sup_{s,a}|A^{\star}(s,a)|$，并定义
+\[
+\epsilon_{\Pi}:=\max_{\rho\in\Delta(|\Pi|)}\frac{1}{M}\sum_{t=0}^{M-1}\ell_t(\rho),
+\qquad
+\epsilon_{\mathrm{stat}}:=\sqrt{\frac{\ln(|\Pi|)/\delta}{M}}+2\sqrt{\frac{\ln(1/\delta)}{M}}.
+\]
+以概率至少 $1-\delta$，经 $M$ 轮（即 $M$ 次专家查询）后 AggreVaTe 找到策略 $\pih$ 满足
+\[
+V^{\star}-V^{\pih}\;\le\;\frac{c}{1-\gamma}\,\epsilon_{\mathrm{stat}}\;-\;\frac{1}{1-\gamma}\,\epsilon_{\Pi}.
+\]
+\end{kbox}
+
+\textbf{证明思路}：定义条件期望损失 $\tilde\ell_t(\rho_t)=\E_{s\sim d^{\pi_{\rho_t}}}\sum_i\rho_t[i]\E_{a\sim\pi_i}A^{\star}(s,a)$；由 $\rho_t$ 只依赖历史，$\{\ell_t(\rho_t)-\tilde\ell_t(\rho_t)\}$ 是鞅差序列，Azuma--Hoeffding 控制其平均偏差 $\le2c\sqrt{\ln(1/\delta)/M}$。结合 FTRL 悔界，与最优比较子 $\rho^{\star}$ 的平均损失相比只损失 $c\sqrt{\ln|\Pi|/M}$，故\textbf{存在某轮} $\hat t$ 使 $\tilde\ell_{\hat t}(\rho_{\hat t})$ 不低于 $\frac1M\sum_t\ell_t(\rho^{\star})$ 减去两个统计项。最后用性能差分引理把 $\tilde\ell_{\hat t}(\rho_{\hat t})$ 恰好等同于 $(1-\gamma)(V^{\pi_{\rho_{\hat t}}}-V^{\star})$，整理即得。
+
+\paragraph{对 $\epsilon_{\Pi}$ 的讨论（可实现 vs 不可实现）。}可实现（$\pi^{\star}\in\Pi$）时，由 $A^{\star}(s,\pi^{\star}(s))=0$ 立得 $\epsilon_{\Pi}\ge0$，界中该项只会\textbf{帮忙}；更有趣的是若 $\pi^{\star}$ 并非全局最优，可能 $\epsilon_{\Pi}>0$——意味着 $M\to\infty$ 时 AggreVaTe 能学到\textbf{超越专家}的策略。当 $\pi^{\star}\notin\Pi$ 时可能 $\epsilon_{\Pi}<0$，成为逼近代价。
+
+\paragraph{AggreVaTe 是否避免了分布偏移？}可实现设定下，界显式依赖 $c=\sup_{s,a}|A^{\star}(s,a)|$。最坏情形 $c=\Theta(1/(1-\gamma))$，此时 AggreVaTe 仍可能遭受\textbf{二次}步数依赖——注意 DM-ST 可证线性，但 DM-ST 需要更强的“转移已知”假设。当 $c=o(1/(1-\gamma))$ 时 AggreVaTe 严格优于 BC；这在专家下 MDP 快速混合、或 $Q^{\star}$ 关于动作 $L$-Lipschitz 且动作空间直径 $\le\beta$ 时成立（此时 $c\le L\beta$，界的步数依赖为 $\frac{L\beta}{1-\gamma}$）。不可知设定下 AggreVaTe 与 DM-ST 不直接可比：DM-ST 的模型类误差 $\min_{\pi}\|d^{\pi}-d^{\star}\|_{1}\in[0,2]$ 与算法无关；而 $\epsilon_{\Pi}$ 是\textbf{算法路径依赖}的（还取决于学习过程中产生的策略序列），且量级可随 $1/(1-\gamma)$ 线性变化。
+
+\section{文献注记与延伸阅读（要点）}
+
+行为克隆早在 1989 年即用于自动驾驶（Pomerleau 1989）；分布偏移与误差复合问题由 Ross 与 Bagnell (2010) 系统研究，Ross 与 Bagnell (2010)、Ross 等 (2011) 提出用交互式专家缓解分布偏移。MaxEnt-IRL 由 Ziebart 等 (2008) 提出（原始版本针对确定性 MDP、在轨迹上导出分布），Ziebart 等 (2010) 的最大因果熵原理框架推广到随机转移的 MDP；MaxEnt-IRL 已广泛用于实际应用（如 Kitani 等 2012、Ziebart 等 2009）。本章的 DM-ST 算法据作者所知为本书新提出，是首个在一般函数逼近下论证混合设定相对纯离线设定统计收益（就专家策略的样本复杂度而言）的算法。近年把 MaxEnt-IRL 的线性代价推广到深度网络判别器的对抗式 IL 使用了多种分布差异：JS 散度（Ho 与 Ermon 2016）、一般 f-散度（Ke 等 2019）、含 Wasserstein 距离的积分概率度量 IPM（Sun 等 2019b）；虽然这些方法属于混合设定、颇有前景，但经验上有时反而不敌纯离线的简单 BC（见 Brantley 等 2019 的基准实验）。另一重要方向是把专家示范与奖励函数结合（模仿 + RL 同时进行），包括用预收集专家数据学习（Hester 等 2017、Rajeswaran 等 2017、Cheng 等 2018、Le 等 2018、Sun 等 2018）与用交互式专家学习（Daum\'e 等 2009、Ross 与 Bagnell 2014、Chang 等 2015、Sun 等 2017、Cheng 等 2020、Cheng 与 Boots 2018）。AggreVaTe 原出自 Ross 与 Bagnell (2014)，其策略梯度与自然策略梯度版本见 Sun 等 (2017)；其前身是 DAgger（Ross 等 2011）——同样利用交互式专家与向无悔在线学习的归约、但不假设可访问真实奖励。最大熵 RL 表述在 RL 文献中同样应用广泛，例如引导策略搜索 GPS 及其变体以之为规划子程序（Levine 与 Koltun 2013、Levine 与 Abbeel 2014）；关于最大熵 RL 及其与“RL 即概率推断”框架的联系，参见 Levine (2018) 的综述。
+
+\vspace{1.2em}
+\begin{center}\rule{0.6\textwidth}{0.4pt}\end{center}
+{\small 说明：本文件为原书第十三章的中文\textbf{学习摘要}，由 Claude 依据上传的原书 PDF 整理，用概述性语言重述内容，并非原文的逐句翻译。原书为受版权保护的工作草稿（作者：Alekh Agarwal, Kiant\'e Brantley, Nan Jiang, Sham M. Kakade, Wen Sun），完整细节、全部证明与练习请参阅原书。}
+
+\end{document}

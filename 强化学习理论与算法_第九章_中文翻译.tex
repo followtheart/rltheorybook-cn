@@ -1,0 +1,405 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.35cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm,microtype,xcolor,enumitem,fancyhdr,hyperref,bookmark,tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\begin{document}\maketitle\thispagestyle{empty}
+\input{强化学习理论与算法_第九章_中文翻译_设置.tex}
+\begin{center}\begin{minipage}{0.86\textwidth}\small
+\textbf{译注：}本稿对应原书第九章（源 PDF 第 123--129 页，书内页码 111--117）。公式、例、定理、命题、引理与图编号均依原文保留；示意图已用矢量图重绘。
+\end{minipage}\end{center}\clearpage
+\setcounter{section}{8}
+
+\section{策略梯度方法与非凸优化}
+
+给定初始状态分布 $\mu\in\Delta(\cS)$，定义
+\[
+J_\mu(\theta):=V^{\pi_\theta}(\mu)
+=\E_{s_0\sim\mu}[V^{\pi_\theta}(s_0)].
+\]
+我们研究可微随机策略类
+\[
+\Pi=\{\pi_\theta:\theta\in\Theta\subseteq\R^d\}
+\]
+以及优化问题
+\[
+\max_{\theta\in\Theta}J_\mu(\theta).
+\]
+本章不再显式写出 MDP 下标。直接在确定性策略上优化通常不可微，这正是采用随机参数化的动机。
+
+\begin{example}[Softmax 策略]
+表格型 softmax 参数化为
+\begin{equation*}
+\pi_\theta(a\mid s)=
+\frac{\exp(\theta_{s,a})}{\sum_{a'\in\cA}\exp(\theta_{s,a'})},
+\qquad\theta\in\R^{|\cS||\cA|}.
+\tag{9.1}
+\end{equation*}
+该策略类的闭包包含所有平稳确定性策略。
+\end{example}
+
+\begin{example}[对数线性策略]
+给定特征 $\phi_{s,a}\in\R^d$，考虑
+\[
+\pi_\theta(a\mid s)=
+\frac{\exp(\theta\cdot\phi_{s,a})}
+{\sum_{a'\in\cA}\exp(\theta\cdot\phi_{s,a'})},
+\qquad\theta\in\R^d.
+\]
+\end{example}
+
+\begin{example}[神经 softmax 策略]
+令 $f_\theta(s,a)$ 为可微标量函数，例如神经网络。它诱导的 softmax 策略类为
+\[
+\pi_\theta(a\mid s)=
+\frac{\exp(f_\theta(s,a))}
+{\sum_{a'\in\cA}\exp(f_\theta(s,a'))},
+\qquad\theta\in\R^d.
+\]
+\end{example}
+
+\subsection{策略梯度表达式}
+
+令 $\tau=(s_0,a_0,r_0,s_1,a_1,r_1,\ldots)$ 表示一条轨迹。对固定策略 $\pi$，初始分布 $\mu$ 下的轨迹分布为
+\begin{equation*}
+\Prb_\mu^\pi(\tau)=\mu(s_0)\pi(a_0\mid s_0)P(s_1\mid s_0,a_0)
+\pi(a_1\mid s_1)P(s_2\mid s_1,a_1)\cdots.
+\tag{9.2}
+\end{equation*}
+策略由 $\theta$ 参数化时，记作 $\Prb_\mu^{\pi_\theta}$。定义轨迹的折扣回报
+\[
+R(\tau):=\sum_{t=0}^\infty\gamma^tr(s_t,a_t).
+\]
+于是
+\[
+J_\mu(\theta)=V^{\pi_\theta}(\mu)
+=\E_{\tau\sim\Prb_\mu^{\pi_\theta}}[R(\tau)].
+\]
+还要使用折扣访问分布
+\[
+d_\mu^\pi(s):=(1-\gamma)\E_{s_0\sim\mu}
+\left[\sum_{t=0}^\infty\gamma^t\mathbf 1\{s_t=s\}\right],
+\qquad d_\mu^\pi(s,a):=d_\mu^\pi(s)\pi(a\mid s).
+\]
+
+下面的定理给出基本策略梯度恒等式。始终假设映射
+$\theta\mapsto\pi_\theta(a\mid s)$ 可微，并且微分可与相关无穷求和／期望交换。在表格型折扣设定中，上述策略类通常满足这些条件。
+
+\begin{theorem}
+对任意可微策略类 $\{\pi_\theta\}$ 和初始分布 $\mu$，
+\[
+\grad J_\mu(\theta)=
+\E_{\tau\sim\Prb_\mu^{\pi_\theta}}
+\left[R(\tau)\sum_{t=0}^\infty\grad\log\pi_\theta(a_t\mid s_t)\right].
+\]
+此外，
+\[
+\grad J_\mu(\theta)=
+\E_{\tau\sim\Prb_\mu^{\pi_\theta}}
+\left[\sum_{t=0}^\infty\gamma^tQ^{\pi_\theta}(s_t,a_t)
+\grad\log\pi_\theta(a_t\mid s_t)\right],
+\]
+从而
+\[
+\grad J_\mu(\theta)=\frac1{1-\gamma}
+\E_{(s,a)\sim d_\mu^{\pi_\theta}}
+[Q^{\pi_\theta}(s,a)\grad\log\pi_\theta(a\mid s)].
+\]
+最后，
+\[
+\grad J_\mu(\theta)=\frac1{1-\gamma}
+\E_{(s,a)\sim d_\mu^{\pi_\theta}}
+[A^{\pi_\theta}(s,a)\grad\log\pi_\theta(a\mid s)].
+\]
+\end{theorem}
+
+\begin{proofcn}
+对第一个恒等式，
+\begin{align*}
+\grad J_\mu(\theta)
+&=\grad\sum_\tau R(\tau)\Prb_\mu^{\pi_\theta}(\tau)
+=\sum_\tau R(\tau)\grad\Prb_\mu^{\pi_\theta}(\tau)\\
+&=\sum_\tau R(\tau)\Prb_\mu^{\pi_\theta}(\tau)
+\grad\log\Prb_\mu^{\pi_\theta}(\tau).
+\end{align*}
+初始分布 $\mu$ 和转移核都不依赖 $\theta$，因此
+\[
+\grad\log\Prb_\mu^{\pi_\theta}(\tau)
+=\sum_{t=0}^\infty\grad\log\pi_\theta(a_t\mid s_t),
+\]
+从而得到 REINFORCE 恒等式。
+
+为证明第二个恒等式，定义
+\[
+G_t:=\sum_{u=t}^\infty\gamma^{u-t}r(s_u,a_u),
+\qquad
+R(\tau)=\sum_{u=0}^{t-1}\gamma^ur(s_u,a_u)+\gamma^tG_t.
+\]
+固定 $t$，令
+\[
+\cF_t:=\sigma(s_0,a_0,r_0,\ldots,s_{t-1},a_{t-1},r_{t-1},s_t)
+\]
+为采样 $a_t$ 前的历史。则
+\begin{align*}
+\E[\grad\log\pi_\theta(a_t\mid s_t)\mid\cF_t]
+&=\sum_{a\in\cA}\pi_\theta(a\mid s_t)\grad\log\pi_\theta(a\mid s_t)\\
+&=\sum_{a\in\cA}\grad\pi_\theta(a\mid s_t)=0.
+\end{align*}
+所以过去奖励没有贡献：
+\[
+\E\!\left[\left(\sum_{u=0}^{t-1}\gamma^ur(s_u,a_u)\right)
+\grad\log\pi_\theta(a_t\mid s_t)\right]=0.
+\]
+由 Markov 性，$\E[G_t\mid s_t,a_t]=Q^{\pi_\theta}(s_t,a_t)$。因此
+\[
+\E[R(\tau)\grad\log\pi_\theta(a_t\mid s_t)]
+=\E[\gamma^tQ^{\pi_\theta}(s_t,a_t)
+\grad\log\pi_\theta(a_t\mid s_t)].
+\]
+对 $t$ 求和即得第二个恒等式；折扣占用形式由 $d_\mu^{\pi_\theta}(s,a)$ 的定义直接得到。
+
+对优势函数表达式，写成
+$Q^{\pi_\theta}(s,a)=A^{\pi_\theta}(s,a)+V^{\pi_\theta}(s)$，并注意
+\[
+\E_{a\sim\pi_\theta(\cdot\mid s)}
+[V^{\pi_\theta}(s)\grad\log\pi_\theta(a\mid s)]
+=V^{\pi_\theta}(s)\grad\sum_a\pi_\theta(a\mid s)=0.
+\]
+代入即得最后一个恒等式。
+\end{proofcn}
+
+动作价值与优势函数形式通常更适合 Monte Carlo 估计。
+
+\subsection{Monte Carlo 梯度估计}
+
+前一定理提示了一种只需采样轨迹的仿真估计量。对单条轨迹 $\tau$，定义
+\[
+\widehat Q_t:=\sum_{u=t}^\infty\gamma^{u-t}r(s_u,a_u),
+\qquad
+\widehat{\grad J_\mu}(\tau):=
+\sum_{t=0}^\infty\gamma^t\widehat Q_t\grad\log\pi_\theta(a_t\mid s_t).
+\]
+
+\begin{lemma}
+\[
+\E_{\tau\sim\Prb_\mu^{\pi_\theta}}
+[\widehat{\grad J_\mu}(\tau)]=\grad J_\mu(\theta).
+\]
+\end{lemma}
+\begin{proofcn}
+由塔式法则与 Markov 性，
+$\E[\widehat Q_t\mid s_t,a_t]=Q^{\pi_\theta}(s_t,a_t)$。因此
+\begin{align*}
+\E[\widehat{\grad J_\mu}(\tau)]
+&=\E\!\left[\sum_{t=0}^\infty\gamma^t\widehat Q_t
+\grad\log\pi_\theta(a_t\mid s_t)\right]\\
+&=\E\!\left[\sum_{t=0}^\infty\gamma^tQ^{\pi_\theta}(s_t,a_t)
+\grad\log\pi_\theta(a_t\mid s_t)\right],
+\end{align*}
+这正是定理 9.4 的动作价值表达式。
+\end{proofcn}
+
+实践中通常使用有限时域回合，或截断无限时域轨迹。在折扣设定中，于 $T_{\rm tr}$ 步后截断会引入
+$O(\gamma^{T_{\rm tr}}/(1-\gamma))$ 量级的偏差。
+
+\subsubsection{基线}
+
+减去基线是一种基础而极其有用的方差缩减方法。
+
+\begin{lemma}[基线保持无偏性]
+令 $(b_t)_{t\ge0}$ 为任意序列，使每个 $b_t$ 关于 $\cF_t$（采样 $a_t$ 前截至时刻 $t$ 的历史）可测，并假设下列期望良定义。则
+\[
+\E\!\left[\sum_{t=0}^\infty\gamma^tb_t
+\grad\log\pi_\theta(a_t\mid s_t)\right]=0.
+\]
+因此
+\[
+\E\!\left[\sum_{t=0}^\infty\gamma^t(\widehat Q_t-b_t)
+\grad\log\pi_\theta(a_t\mid s_t)\right]=\grad J_\mu(\theta).
+\]
+\end{lemma}
+\begin{proofcn}
+对每个 $t$，
+\begin{align*}
+\E[b_t\grad\log\pi_\theta(a_t\mid s_t)]
+&=\E[\E[b_t\grad\log\pi_\theta(a_t\mid s_t)\mid\cF_t]]\\
+&=\E[b_t\E[\grad\log\pi_\theta(a_t\mid s_t)\mid\cF_t]]=0,
+\end{align*}
+其中使用了定理 9.4 证明中的同一恒等式。对 $t$ 求和得到第一个结论；第二个结论再由引理 9.5 得到。
+\end{proofcn}
+
+最常用的是依赖状态的基线 $b_t=b(s_t)$，通常用来逼近
+$V^{\pi_\theta}(s_t)$，从而得到熟悉的优势函数型估计量。更一般地，只要基线对采样 $a_t$ 前的历史可测，就都是有效的。
+
+\subsection{非凸优化}
+
+即使在非常小的 MDP 中，映射 $\theta\mapsto J_\mu(\theta)$ 通常也不是凹函数。
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>=Latex,state/.style={circle,draw,double,minimum size=8mm},every node/.style={font=\small}]
+\node[state] (s1) {$s_1$}; \node[state,right=18mm of s1] (s2) {$s_2$};
+\node[state,above=13mm of s1] (s3) {$s_3$};
+\node[state,above=13mm of s2] (s4) {$s_4$};
+\node[state,right=18mm of s2] (s5) {$s_5$};
+\draw[->] (s1)--node[below]{$0$}(s2);
+\draw[->] (s1)--node[left]{$0$}(s3);
+\draw[->] (s2)--node[right]{$r>0$}(s4);
+\draw[->] (s2)--node[below]{$0$}(s5);
+\draw[->] (s3) edge[loop above] node{$0$}(s3);
+\draw[->] (s4) edge[loop above] node{$0$}(s4);
+\draw[->] (s5) edge[loop above] node{$0$}(s5);
+\end{tikzpicture}
+\caption{非凹反例：引理 9.7 对应的确定性 MDP，其中 $V^{\pi_\theta}(s)$ 不是凹函数。箭头上的数字表示相应动作的奖励。}
+\label{fig:nonconcave}
+\end{figure}
+
+\begin{proposition}[softmax 参数化的非凹性]
+存在一个 MDP，使得 softmax 参数化下的优化问题
+\[
+\max_\theta V^{\pi_\theta}(s_1)
+\]
+不是凹优化问题。
+\end{proposition}
+\begin{proofcn}
+考虑图~\ref{fig:nonconcave} 中的 MDP。只有状态 $s_1,s_2$ 处的动作影响价值。令 $a_1$ 表示“向上”动作，$a_2$ 表示“向右”动作，则
+\[
+V^\pi(s_1)=\pi(a_2\mid s_1)\pi(a_1\mid s_2)r.
+\]
+按顺序写参数
+$(\theta_{s_1,a_1},\theta_{s_1,a_2},\theta_{s_2,a_1},\theta_{s_2,a_2})$，并考虑
+\[
+\theta^{(1)}=(0,\log3,\log3,0),
+\qquad\theta^{(2)}=(0,-\log3,-\log3,0).
+\]
+在 softmax 参数化下，
+\[
+\pi^{(1)}(a_2\mid s_1)=\frac34,\qquad
+\pi^{(1)}(a_1\mid s_2)=\frac34,\qquad
+V^{(1)}(s_1)=\frac9{16}r,
+\]
+而
+\[
+\pi^{(2)}(a_2\mid s_1)=\frac14,\qquad
+\pi^{(2)}(a_1\mid s_2)=\frac14,\qquad
+V^{(2)}(s_1)=\frac1{16}r.
+\]
+中点为
+\[
+\theta^{(\mathrm{mid})}=\frac{\theta^{(1)}+\theta^{(2)}}2=(0,0,0,0),
+\]
+此时
+\[
+\pi^{(\mathrm{mid})}(a_2\mid s_1)=\frac12,\qquad
+\pi^{(\mathrm{mid})}(a_1\mid s_2)=\frac12,\qquad
+V^{(\mathrm{mid})}(s_1)=\frac14r.
+\]
+所以
+\[
+V^{(\mathrm{mid})}(s_1)<\frac12V^{(1)}(s_1)+\frac12V^{(2)}(s_1),
+\]
+目标函数不是凹函数。
+\end{proofcn}
+
+因此，凸优化的标准工具不能直接应用。不过，光滑非凸优化仍能提供有用保证：若梯度很小，则迭代点接近一阶平稳点。
+
+令 $J:\R^d\to\R$ 可微。若
+\begin{equation*}
+\|\nabla J(\theta)-\nabla J(\theta')\|_2
+\le\beta\|\theta-\theta'\|_2
+\quad\forall\theta,\theta'\in\R^d,
+\tag{9.3}
+\end{equation*}
+则称 $J$ 是 $\beta$-光滑的。下面记录两个标准推论。
+
+\begin{lemma}
+令 $J:\R^d\to\R$ 为 $\beta$-光滑函数，并且上界为
+$J^\star:=\sup_\theta J(\theta)<\infty$。考虑步长
+$\eta=1/\beta$ 的梯度上升
+\[
+\theta_{t+1}=\theta_t+\eta\nabla J(\theta_t).
+\]
+则对每个 $T\ge1$，
+\[
+\min_{0\le t<T}\|\nabla J(\theta_t)\|_2^2
+\le\frac{2\beta(J^\star-J(\theta_0))}{T}.
+\]
+\end{lemma}
+\begin{proofcn}
+由 $\beta$-光滑性，
+\[
+J(\theta_{t+1})\ge J(\theta_t)+\eta\|\nabla J(\theta_t)\|_2^2
+-\frac{\beta\eta^2}{2}\|\nabla J(\theta_t)\|_2^2.
+\]
+取 $\eta=1/\beta$，得到
+\[
+J(\theta_{t+1})\ge J(\theta_t)+\frac1{2\beta}\|\nabla J(\theta_t)\|_2^2.
+\]
+从 $t=0$ 到 $T-1$ 求和，
+\[
+\frac1{2\beta}\sum_{t=0}^{T-1}\|\nabla J(\theta_t)\|_2^2
+\le J^\star-J(\theta_0).
+\]
+对 $t<T$ 取最小值即得结论。
+\end{proofcn}
+
+\begin{lemma}
+令 $J:\R^d\to\R$ 为 $\beta$-光滑函数且上界为 $J^\star$。考虑随机梯度上升
+\[
+\theta_{t+1}=\theta_t+\eta g_t,
+\]
+其中
+\[
+\E[g_t\mid\theta_t]=\nabla J(\theta_t),\qquad
+\E[\|g_t-\nabla J(\theta_t)\|_2^2\mid\theta_t]\le\sigma^2,
+\]
+且常数步长 $\eta\in(0,1/\beta]$。则对每个 $T\ge1$，
+\[
+\frac1T\sum_{t=0}^{T-1}\E\|\nabla J(\theta_t)\|_2^2
+\le\frac{2(J^\star-J(\theta_0))}{\eta T}+\beta\eta\sigma^2.
+\]
+特别地，
+\[
+\min_{0\le t<T}\E\|\nabla J(\theta_t)\|_2^2
+\le\frac{2(J^\star-J(\theta_0))}{\eta T}+\beta\eta\sigma^2.
+\]
+\end{lemma}
+\begin{proofcn}
+在光滑性不等式中取条件期望：
+\begin{align*}
+\E[J(\theta_{t+1})\mid\theta_t]
+&\ge J(\theta_t)+\eta\nabla J(\theta_t)\cdot\E[g_t\mid\theta_t]
+-\frac{\beta\eta^2}{2}\E[\|g_t\|_2^2\mid\theta_t]\\
+&=J(\theta_t)+\eta\|\nabla J(\theta_t)\|_2^2
+-\frac{\beta\eta^2}{2}\left(\|\nabla J(\theta_t)\|_2^2
++\E[\|g_t-\nabla J(\theta_t)\|_2^2\mid\theta_t]\right)\\
+&\ge J(\theta_t)+\left(\eta-\frac{\beta\eta^2}{2}\right)
+\|\nabla J(\theta_t)\|_2^2-\frac{\beta\eta^2}{2}\sigma^2.
+\end{align*}
+因为 $\eta\le1/\beta$，有
+$\eta-\beta\eta^2/2\ge\eta/2$。因此
+\[
+\frac\eta2\E\|\nabla J(\theta_t)\|_2^2
+\le\E[J(\theta_{t+1})]-\E[J(\theta_t)]
++\frac{\beta\eta^2}{2}\sigma^2.
+\]
+从 $t=0$ 到 $T-1$ 求和，并用 $\E[J(\theta_T)]\le J^\star$，得到
+\[
+\frac\eta2\sum_{t=0}^{T-1}\E\|\nabla J(\theta_t)\|_2^2
+\le J^\star-J(\theta_0)+\frac{\beta\eta^2T}{2}\sigma^2.
+\]
+两边除以 $\eta T/2$ 即得结论。
+\end{proofcn}
+
+在策略梯度设定中，只要策略类足够规则，使
+$J_\mu(\theta)=V^{\pi_\theta}(\mu)$ 光滑，且 Monte Carlo 梯度估计量的方差受控，上述引理就可适用。后续章节将利用超越一般平稳性的额外结构来获得全局保证。
+
+\paragraph{全局最优性与一阶平稳性.}得到近似一阶平稳点通常是相当弱的保证。下一章将看到，策略梯度方法可能困在与全局最优仍相距甚远的一阶平稳点，有时甚至远离任何有意义的局部最优点。
+
+\subsection{文献评注与延伸阅读}
+
+REINFORCE 算法由 Williams（1992）提出，是用于梯度估计的似然比方法（Glynn，1990）的一个实例。
+
+关于本章使用的优化结论，包括光滑非凸梯度法和随机梯度法，可参见 Beck（2017）；关于随机梯度收敛到近似平稳点的标准界，另见 Ghadimi 和 Lan（2013）。
+
+\vfill\begin{center}\small\color{gray}—— 第九章完 ——\end{center}
+\end{document}

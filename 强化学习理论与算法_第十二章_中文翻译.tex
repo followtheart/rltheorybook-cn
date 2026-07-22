@@ -1,0 +1,210 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.3cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,microtype,xcolor,fancyhdr,hyperref,bookmark}
+\begin{document}\maketitle\thispagestyle{empty}
+\input{强化学习理论与算法_第十二章_中文翻译_设置.tex}
+\begin{center}\begin{minipage}{.86\textwidth}\small\textbf{译注：}对应原书第十二章（源 PDF 第 153--169 页，书内页码 141--157）。算法、公式、定理、引理与事实编号依原文保留。\end{minipage}\end{center}\clearpage
+\setcounter{section}{11}
+\section{保守策略优化}
+本章研究执行保守更新的策略优化算法，即新策略保持接近旧策略。首先介绍保守策略迭代（CPI）和信赖域策略优化（TRPO）：CPI 把当前策略与局部贪心策略混合；TRPO 在优化中显式施加信赖域约束。实用 TRPO 的更新等价于自然策略梯度。最后介绍正交化策略梯度（OPG）及逐行归一化；这些操作在参数空间可走更大步，同时在动作分布空间保持保守，从而实现单调策略改进。
+
+\subsection{保守策略迭代}
+考虑折扣 MDP $\{\cS,\cA,P,r,\gamma,\rho\}$，并有重启分布 $\mu$。记 $d_\mu^\pi,V_\mu^\pi$ 为从 $\mu$ 出发的访问分布和值，$d^\pi,V^\pi$ 则从真实初始分布 $\rho$ 出发。动作空间离散，状态空间可连续。
+
+CPI 使用 $\epsilon$-近似贪心策略选择器 $G_\epsilon(\pi,\Pi,\mu)$。若
+$\widehat\pi=G_\epsilon(\pi,\Pi,\mu)$，则
+\[\E_{s\sim d_\mu^\pi}A^\pi(s,\widehat\pi(s))
+\ge\max_{\widetilde\pi\in\Pi}\E_{d_\mu^\pi}A^\pi(s,\widetilde\pi(s))-\epsilon.\]
+
+\algobox{算法 9\quad 保守策略迭代（CPI）}{
+输入：初始策略 $\pi_0\in\Pi$，精度 $\epsilon$，混合率 $\alpha$。
+\begin{enumerate}\item 对 $t=0,1,2,\ldots$：
+\item $\pi'=G_\epsilon(\pi_t,\Pi,\mu)$。
+\item 若 $\E_{d_\mu^{\pi_t}}A^{\pi_t}(s,\pi'(s))\le\epsilon$，返回 $\pi_t$。
+\item 更新 $\pi_{t+1}=(1-\alpha)\pi_t+\alpha\pi'$。
+\end{enumerate}}
+
+性能差异引理给出
+\[V_\mu^{\pi_{t+1}}-V_\mu^{\pi_t}
+=\frac\alpha{1-\gamma}\E_{s\sim d_\mu^{\pi_{t+1}}}A^{\pi_t}(s,\pi'(s)).\]
+保守混合确保未知的 $d_\mu^{\pi_{t+1}}$ 接近已有数据分布 $d_\mu^{\pi_t}$。
+
+\begin{lemma}[相似策略蕴含相似状态访问]
+\[\|\pi_{t+1}(\cdot|s)-\pi_t(\cdot|s)\|_1\le2\alpha\quad\forall s,
+\qquad\|d_\mu^{\pi_{t+1}}-d_\mu^{\pi_t}\|_1\le\frac{2\alpha\gamma}{1-\gamma}.\]
+\end{lemma}
+\begin{proofcn}
+第一式由混合定义和两个分布的 $\ell_1$ 距离至多为 $2$ 得到。令 $P_h^\pi$ 为从 $\mu$ 出发第 $h$ 步状态分布。逐步展开转移可得
+$\|P_h^{\pi_{t+1}}-P_h^{\pi_t}\|_1\le2h\alpha$。因此
+\[\|d_\mu^{\pi_{t+1}}-d_\mu^{\pi_t}\|_1
+\le(1-\gamma)\sum_{h\ge0}\gamma^h2h\alpha
+=\frac{2\alpha\gamma}{1-\gamma}.\]
+\end{proofcn}
+
+\begin{theorem}[CPI 的单调改进]
+设 $\gamma\in[.5,1)$，记
+$A=\E_{d_\mu^{\pi_t}}A^{\pi_t}(s,\pi'(s))$，则
+\[V_\mu^{\pi_{t+1}}-V_\mu^{\pi_t}
+\ge\frac\alpha{1-\gamma}\left(A-\frac{2\alpha\gamma}{(1-\gamma)^2}\right).\]
+取 $\alpha=A(1-\gamma)^2/(4\gamma)$，得到
+\[V_\mu^{\pi_{t+1}}-V_\mu^{\pi_t}\ge\frac{A^2(1-\gamma)}{8\gamma}.\]
+\end{theorem}
+\begin{proofcn}
+用性能差异引理把期望从 $d_\mu^{\pi_{t+1}}$ 改写到 $d_\mu^{\pi_t}$，误差至多为
+$\alpha\sup|A^\pi|\|d_\mu^{\pi_{t+1}}-d_\mu^{\pi_t}\|_1$。由
+$|A^\pi|\le1/(1-\gamma)$ 和引理 12.1 得第一式；最大化关于 $\alpha$ 的二次式得第二式。
+\end{proofcn}
+关键是同时有逐状态策略距离 $O(\alpha)$ 和访问分布距离 $O(\alpha)$，故修正项为 $O(\alpha^2)$。仅控制平均访问分布差异不足以保证单调改进。
+
+\begin{theorem}[CPI 的局部最优性]
+算法 9 至多在 $8\gamma/(\epsilon^2(1-\gamma)^2)$ 步后终止，并返回满足
+\[\max_{\pi\in\Pi}\E_{d_\mu^{\pi_t}}A^{\pi_t}(s,\pi(s))\le2\epsilon\]
+的策略。
+\end{theorem}
+\begin{proofcn}
+未终止时 $A>\epsilon$，定理 12.2 保证每步价值至少增加
+$\epsilon^2(1-\gamma)/(8\gamma)$；而价值至多为 $1/(1-\gamma)$。终止时再用近似贪心选择器的定义即得局部保证。
+\end{proofcn}
+
+\begin{theorem}[CPI 的全局最优性]
+终止时返回的 $\pi$ 满足
+\[V^\star-V^\pi\le\frac{2\epsilon+\epsilon_\Pi}{(1-\gamma)^2}
+\left\|\frac{d^{\pi^\star}}\mu\right\|_\infty,\]
+其中
+\[\epsilon_\Pi:=\E_{d_\mu^\pi}\max_aA^\pi(s,a)
+-\max_{\widehat\pi\in\Pi}\E_{d_\mu^\pi}A^\pi(s,\widehat\pi(s)).\]
+\end{theorem}
+\begin{proofcn}
+由性能差异引理，用 $\max_aA^\pi(s,a)\ge0$ 上界，再把 $d^{\pi^\star}$ 转移到
+$d_\mu^\pi$；利用 $d_\mu^\pi(s)\ge(1-\gamma)\mu(s)$、$\epsilon_\Pi$ 的定义和定理 12.3 即得。
+\end{proofcn}
+CPI 的监督学习原语允许决策树等不可微策略类；它显式控制轨迹分布扰动，而普通策略梯度只在参数空间局部更新。
+
+\subsection{信赖域策略优化}
+理想 TRPO 在当前策略 $\pi_{\theta_t}$ 附近求解
+\[\max_\theta\E_{d_\mu^{\pi_{\theta_t}},a\sim\pi_\theta}A^{\pi_{\theta_t}}(s,a),
+\quad\text{s.t. }\max_s\|\pi_\theta(\cdot|s)-\pi_{\theta_t}(\cdot|s)\|_1\le\delta.\]
+逐状态约束可保证单调改进，但大状态空间下不可处理。实用 TRPO 改用
+\begin{align}
+\max_\theta&\ \E_{d_\mu^{\pi_{\theta_t}},a\sim\pi_\theta}A^{\pi_{\theta_t}}(s,a),\tag{12.1}\\
+\text{s.t.}&\ \E_{d_\mu^{\pi_{\theta_t}}}\KL(\pi_\theta(\cdot|s)\|\pi_{\theta_t}(\cdot|s))\le\delta.\tag{12.2}
+\end{align}
+平均约束不再保证单调性。线性化目标、二次化约束得到
+\begin{equation*}\max_\Delta\langle\Delta,\nabla V^{\pi_{\theta_t}}\rangle,
+\quad\Delta^\top F_{\theta_t}\Delta\le\delta,\tag{12.3}\end{equation*}
+从而
+\[\theta_{t+1}=\theta_t+sqrt{\frac\delta{\nabla V^\top F^{-1}\nabla V}}F^{-1}\nabla V,\]
+本质上即 NPG。实践中以共轭梯度和 Hessian--向量积近似 $F^{-1}\nabla V$。
+
+\subsubsection{近端策略优化}
+用重要性权重重写 TRPO 目标：
+\begin{equation*}\E_{d_\mu^{\pi_t},a\sim\pi_t}
+\frac{\pi_\theta(a|s)}{\pi_t(a|s)}A^{\pi_t}(s,a).\tag{12.4}\end{equation*}
+PPO 的截断目标为
+\begin{equation*}
+L(\theta)=\E\min\left\{r_\theta A^{\pi_t},
+\operatorname{clip}(r_\theta;1-\varepsilon,1+\varepsilon)A^{\pi_t}\right\},
+\quad r_\theta=\frac{\pi_\theta(a|s)}{\pi_t(a|s)}.
+\tag{12.5}
+\end{equation*}
+超出区间的截断项梯度为零，外层最小值使其成为原替代目标的下界。PPO 用 $d_\mu^{\pi_t},\pi_t$ 数据对 $L$ 做多步小批量随机梯度上升。类似截断也用于 LLM 的 RL 后训练；DeepSeek R1 的 GRPO 与 (12.5) 类似，但用 Monte Carlo rollout 计算优势。
+
+\subsubsection{平均信赖域约束的局限}
+考虑状态 $s_0,s_1,s^\dagger$。在 $s_0$，$a_{good}$ 以零奖励到 $s_1$，$a_{bad}$ 以零奖励到吸收态；在 $s_1$，两动作分别以奖励 $1,-1$ 到吸收态。旧策略在 $s_0$ 总选坏动作、在 $s_1$ 选好动作，故 $J(\pi)=0$ 且 $d^\pi(s_1)=0$。新策略在 $s_0$ 以概率 $\alpha$ 选好动作，却在 $s_1$ 选坏动作。它在旧策略访问分布下满足平均信赖域并把替代目标提高 $\alpha\gamma R$，但实际
+$J(\pi')=-\alpha\gamma R$。原因是平均约束不限制旧策略从不访问的 $s_1$。
+
+\subsection{带正交化与逐行归一化的策略梯度}
+这些方法在每个状态都保证新旧策略的总变差距离小，从而兼具大参数步长与保守输出更新。
+
+\subsubsection{策略梯度正交化}
+令策略矩阵为 $W$、梯度为 $\nabla_WV^{\pi_W}$。Newton--Schulz 迭代从
+$X_0=\nabla_W/\|\nabla_W\|_F$ 出发，反复应用
+\[p(X)=aX+bXX^\top X+cXX^\top XX^\top X,\]
+使奇异值经 $f(\sigma)=a\sigma+b\sigma^3+c\sigma^5$ 逼近 $1$，从而近似得到
+$\Delta=UV^\top$。更新 $W'=W+\eta\Delta$。这等价于谱范数约束下的最陡上升
+\[\max_\Delta\langle\Delta,\nabla_WV\rangle,
+\quad\|\Delta\|_2\le1,\]
+比 Frobenius 范数约束允许更大的参数集合。
+
+对线性 softmax 策略 $\pi_W(\cdot|s)=\operatorname{softmax}(W\phi(s))$，假设 $\|\phi(s)\|_2\le1$。
+\begin{lemma}[保守策略更新]
+若 $W'=W+\eta\Delta$ 且 $\|\Delta\|_2\le1$，则
+$\|\pi_{W'}(\cdot|s)-\pi_W(\cdot|s)\|_1\le\eta$，进而
+$\|d^{\pi_W}-d^{\pi_{W'}}\|_1\le\eta\gamma/(1-\gamma)$。
+\end{lemma}
+该结论使用事实 12.6：
+\begin{fact}\[\|\operatorname{softmax}(z)-\operatorname{softmax}(z')\|_1\le\|z-z'\|_2.\]\end{fact}
+
+定义替代目标 $L(W')=\E_{s\sim d^{\pi_W},a\sim\pi_{W'}}A^{\pi_W}(s,a)$，则 $L(W)=0$。
+\begin{lemma}
+若 $W'=W+\eta\Delta$、$\|\Delta\|_2\le1$，则
+\[L(W')\ge\eta\langle\nabla_WL(W),\Delta\rangle-\frac{1.5}{1-\gamma}\eta^2.\]
+\end{lemma}
+证明由 softmax 梯度在谱／核范数对偶下的 $3/(1-\gamma)$ 光滑界和引理 12.13 得到。
+
+\begin{theorem}
+若 $\langle\nabla_WV,\Delta\rangle\ge\epsilon$，取
+\[\eta=\frac{.5\epsilon}{3/(1-\gamma)+\gamma/(1-\gamma)^2},\]
+则
+\[V^{\pi_{W'}}-V^{\pi_W}\ge\frac{\epsilon^2(1-\gamma)}{12}.\]
+\end{theorem}
+\begin{proofcn}
+性能差异引理、逐状态策略距离与访问分布距离给出
+\[(1-\gamma)(V^{\pi_{W'}}-V^{\pi_W})
+\ge L(W')-\frac{\eta^2\gamma}{(1-\gamma)^2}
+\ge\eta\epsilon-\left(\frac3{1-\gamma}+\frac\gamma{(1-\gamma)^2}\right)\eta^2.\]
+代入最优步长即可。
+\end{proofcn}
+
+\subsubsection{逐行归一化策略梯度}
+更紧的事实为
+\begin{fact}\[\|\operatorname{softmax}(z)-\operatorname{softmax}(z')\|_1\le\|z-z'\|_\infty.\]\end{fact}
+因此使用 $\|X\|_{2,\infty}=\max_i\|X_{i,:}\|_2$。约束问题
+$\max_\Delta\langle\Delta,\nabla_WV\rangle$ s.t. $\|\Delta\|_{2,\infty}\le1$
+的解就是逐行归一化梯度。这比谱范数更新允许更大步长，且可在按行分片的 GPU 上无通信实现。
+
+\begin{lemma}
+逐行归一化更新 $W'=W+\eta\Delta$ 满足所有 $s$ 上
+$\|\pi_{W'}(\cdot|s)-\pi_W(\cdot|s)\|_1\le\eta$。
+\end{lemma}
+\begin{lemma}
+若 $\|\Delta\|_{2,\infty}\le1$，则
+\[L(W')\ge\eta\langle\nabla_WL(W),\Delta\rangle-\frac3{1-\gamma}\eta^2.\]
+\end{lemma}
+证明使用 $\|\nabla L(W)-\nabla L(W')\|_{2,1}\le3\|W-W'\|_{2,\infty}/(1-\gamma)$，再应用引理 12.13；因此也得到与定理 12.8 同型的单调改进。
+
+\subsubsection{非线性策略中的组合}
+考虑多层网络
+$h_0=\phi(s)$，$h_t=g(W_th_{t-1})$，$z=W_{T+1}h_T$，
+$\pi(\cdot|s)=\operatorname{softmax}(z)$。隐藏层采用谱范数正交化更新，softmax 头采用逐行归一化。若激活函数为 Lipschitz（ReLU 的常数至多 $1$），隐藏层扰动可递归控制，而 logit 的 $\ell_\infty$ 扰动由输出层 $\|\cdot\|_{2,\infty}$ 控制。
+
+\begin{fact}
+若隐藏层 $W_t'=W_t+\eta\Delta_t$、$\|\Delta_t\|_2\le1$，输出层
+$\|\Delta_{T+1}\|_{2,\infty}\le1$，且权重范数和输入范数有界，则
+\[\sup_s\|\pi(\cdot|s)-\pi'(\cdot|s)\|_1=O(\eta),\]
+常数只依赖层数及范数界。
+\end{fact}
+递推可得
+\[\|h_T-h_T'\|_2\le\eta c\sum_{k=1}^T
+\left(\prod_{j<k}B_j\right)\left(\prod_{j>k}(B_j+\eta)\right),\]
+再控制 softmax 头即可。若五步 Newton--Schulz 后奇异值仍不超过 $1$，近似正交化同样保持稳定与单调改进。
+
+\subsubsection{补充证明}
+事实 12.6 与 12.9 可统一证明。令 $z_t=z'+t(z-z')$、$p_t=\operatorname{softmax}(z_t)$，则
+\[\frac d{dt}p_t=(\operatorname{diag}(p_t)-p_tp_t^\top)(z-z').\]
+其 $\ell_1$ 范数分别不超过 $\|z-z'\|_2$ 和 $\|z-z'\|_\infty$；从 $0$ 到 $1$ 积分即得。
+
+\begin{lemma}
+若 $\|\nabla f(W)-\nabla f(W')\|_*\le\beta\|W-W'\|_2$，则
+\[f(W')\ge f(W)+\langle\nabla f(W),W'-W\rangle-\frac\beta2\|W'-W\|_2^2.\]
+若 $\|\nabla f(W)-\nabla f(W')\|_{2,1}\le\beta\|W-W'\|_{2,\infty}$，则相同结论把范数换成 $\|\cdot\|_{2,\infty}$。
+\end{lemma}
+\begin{proofcn}
+令 $D=W'-W$、$g(t)=f(W+tD)$，写成积分
+$f(W')=f(W)+\langle\nabla f(W),D\rangle+int_0^1\langle\nabla f(W+tD)-\nabla f(W),D\rangle dt$，再分别应用核／谱范数或 $\|cdot\|_{2,1}$／$\|cdot\|_{2,\infty}$ 的 H\"older 对偶界。
+\end{proofcn}
+
+\subsection{文献评注与延伸阅读}
+CPI 分析源自 Kakade 和 Langford（2002）；其 boosting 解释见 Scherrer 和 Geist（2014）。CPI 与 NPG 都属于增量算法族，还包括 PSDP（Bagnell 等，2004）和 MD-MPI（Geist 等，2019）；负熵 Bregman 散度下，表格型 MD-MPI 恢复 NPG。NPG 的协变策略搜索解释来自 Bagnell 和 Schneider（2003）。TRPO 由 Schulman 等（2015）提出，PPO 由 Schulman 等（2017）提出。逐行归一化和正交化策略梯度受 Muon（Jordan 等，2024）启发；Muon 可理解为谱范数约束下的最陡下降，并已用于现代 LLM 训练（Liu 等，2025）。
+\vfill\begin{center}\small\color{gray}—— 第十二章完 ——\end{center}
+\end{document}

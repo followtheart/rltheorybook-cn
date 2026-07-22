@@ -1,0 +1,296 @@
+% !TeX program = xelatex
+% 强化学习：理论与算法（Agarwal, Brantley, Jiang, Kakade, Sun, 2026 工作草稿）
+% 中文封面 + 中文总目录 + 各章中文翻译/导读合并
+% 目录页码由 \label/\pageref 自动解析，指向本合集 PDF 的实际页码（需编译两遍）。
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{fontspec,microtype,enumitem,fancyhdr,bookmark}
+\usepackage{mdframed,booktabs,titlesec,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{xcolor}
+\definecolor{deep}{HTML}{1A3A5C}
+\definecolor{mid}{HTML}{2C5F8A}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\usepackage{docmute}
+\usepackage{refcount}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=deep,urlcolor=mid,
+  pdftitle={强化学习：理论与算法（中文翻译与导读合集）},
+  pdfauthor={中文翻译与导读}}
+% 目录条目页码 = 章起始页(label) + 章内页偏移 - 1
+\newcommand{\pnum}[2]{\the\numexpr\getpagerefnumber{#1}+#2-1\relax}
+\newcommand{\tocdots}{\leaders\hbox to 0.55em{\hss.\hss}\hfill}
+\newcommand{\tocgap}{\vspace{10pt}}
+\newcommand{\smallgap}{\vspace{4pt}}
+% amsthm 的环境注册是全局的；每章导入前释放同名环境，避免章节间冲突。
+\makeatletter
+\newcommand{\chaptertex}[2]{\begingroup\label{#1}%
+  \let\cl@section\@empty
+  \let\theorem\relax\let\endtheorem\relax
+  \let\lemma\relax\let\endlemma\relax
+  \let\proposition\relax\let\endproposition\relax
+  \let\corollary\relax\let\endcorollary\relax
+  \let\assumption\relax\let\endassumption\relax
+  \let\definition\relax\let\enddefinition\relax
+  \let\example\relax\let\endexample\relax
+  \let\fact\relax\let\endfact\relax
+  \expandafter\let\csname c@theorem\endcsname\relax
+  \expandafter\let\csname thetheorem\endcsname\relax
+  \expandafter\let\csname c@lemma\endcsname\relax
+  \expandafter\let\csname c@proposition\endcsname\relax
+  \expandafter\let\csname c@corollary\endcsname\relax
+  \expandafter\let\csname c@assumption\endcsname\relax
+  \expandafter\let\csname c@definition\endcsname\relax
+  \expandafter\let\csname c@example\endcsname\relax
+  \expandafter\let\csname c@fact\endcsname\relax
+  \input{#2.tex}\endgroup}
+\makeatother
+\begin{document}
+
+% ==================== 封面 ====================
+\thispagestyle{empty}
+\begin{center}
+\vspace*{2.2cm}
+{\Huge\bfseries\color{deep} 强化学习：理论与算法\par}
+\vspace{0.9cm}
+{\Large Reinforcement Learning: Theory and Algorithms\par}
+\vspace{1.6cm}
+{\large Alekh Agarwal \quad Kiant\'e Brantley \quad Nan Jiang\par}
+\vspace{0.35cm}
+{\large Sham M.\ Kakade \quad Wen Sun\par}
+\vspace{1.4cm}
+{\large 原书版本：2026 年 6 月 27 日\par}
+\vspace{0.35cm}
+{\large\bfseries 工作草稿（WORKING DRAFT）\par}
+\vspace{1.6cm}
+{\color{deep}\rule{0.72\textwidth}{0.9pt}\par}
+\vspace{0.7cm}
+{\LARGE\bfseries\color{mid} 中文翻译与导读合集\par}
+\vspace{0.7cm}
+{\color{deep}\rule{0.72\textwidth}{0.9pt}\par}
+\vspace{1.2cm}
+\begin{minipage}{0.8\textwidth}\centering
+\normalsize 第 5--12 章为全文翻译；第 1--4、13--14 章及附录 A--B 为导读。\\[6pt]
+如发现原书中的笔误或错误，请发送邮件至
+\href{mailto:bookrltheory@gmail.com}{bookrltheory@gmail.com}，发现翻译笔误/错误，发送邮件至
+\href{mailto:followtheart@outlook.com}{followtheart@outlook.com},不胜感激。
+\end{minipage}
+\vfill
+{\small 本合集目录页码为合并后 PDF 的页码，编号沿用英文原书章节编号。}
+\vspace*{1.0cm}
+\end{center}
+\clearpage
+
+% ==================== 目录 ====================
+\begin{center}
+{\LARGE\bfseries\color{deep} 目\hspace{1em}录\par}
+\end{center}
+\vspace{6pt}
+\noindent{\small 说明：〔全文翻译〕为逐节完整翻译，〔导读〕为按原书结构编写的中文导读；
+目录编号沿用英文原书的章节编号，页码为本合集 PDF 页码。
+原书的记号表（Notation，原书第 xi 页）与参考文献（Bibliography，原书第 207 页）未收录，请参阅英文原书。}
+\vspace{8pt}
+
+\tocgap\noindent{\large\bfseries\color{deep}第一部分\quad 基础（Fundamentals）\ \tocdots\ \hyperlink{page.\pnum{c01}{1}}{\pnum{c01}{1}}}\par\smallgap
+{\leftskip=0pt\noindent\textbf{第 1 章\quad 马尔可夫决策过程〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c01}{1}}{\pnum{c01}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 1.1\hspace{0.7em}折扣（无限步数）马尔可夫决策过程\ \tocdots\ \hyperlink{page.\pnum{c01}{1}}{\pnum{c01}{1}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 1.1.1\hspace{0.7em}目标、策略与值函数\ \tocdots\ \hyperlink{page.\pnum{c01}{1}}{\pnum{c01}{1}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 1.1.2\hspace{0.7em}平稳策略的贝尔曼一致性方程\ \tocdots\ \hyperlink{page.\pnum{c01}{2}}{\pnum{c01}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 1.1.3\hspace{0.7em}贝尔曼最优方程\ \tocdots\ \hyperlink{page.\pnum{c01}{2}}{\pnum{c01}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 1.2\hspace{0.7em}有限步数马尔可夫决策过程\ \tocdots\ \hyperlink{page.\pnum{c01}{3}}{\pnum{c01}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 1.3\hspace{0.7em}计算复杂性\ \tocdots\ \hyperlink{page.\pnum{c01}{3}}{\pnum{c01}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 1.3.1\hspace{0.7em}值迭代\ \tocdots\ \hyperlink{page.\pnum{c01}{3}}{\pnum{c01}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 1.3.2\hspace{0.7em}策略迭代\ \tocdots\ \hyperlink{page.\pnum{c01}{4}}{\pnum{c01}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 1.3.3\hspace{0.7em}有限步数 MDP 的值迭代\ \tocdots\ \hyperlink{page.\pnum{c01}{4}}{\pnum{c01}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 1.3.4\hspace{0.7em}线性规划方法\ \tocdots\ \hyperlink{page.\pnum{c01}{4}}{\pnum{c01}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 1.4\hspace{0.7em}样本复杂度与采样模型\ \tocdots\ \hyperlink{page.\pnum{c01}{5}}{\pnum{c01}{5}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 1.5\hspace{0.7em}补充：优势函数与性能差分引理\ \tocdots\ \hyperlink{page.\pnum{c01}{6}}{\pnum{c01}{6}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 1.6\hspace{0.7em}文献注记与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c01}{6}}{\pnum{c01}{6}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 2 章\quad 生成模型下的样本复杂度〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c02}{1}}{\pnum{c02}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 2.1\hspace{0.7em}热身：朴素的基于模型方法\ \tocdots\ \hyperlink{page.\pnum{c02}{1}}{\pnum{c02}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 2.2\hspace{0.7em}次线性样本复杂度\ \tocdots\ \hyperlink{page.\pnum{c02}{2}}{\pnum{c02}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 2.3\hspace{0.7em}极小极大最优样本复杂度（与基于模型方法）\ \tocdots\ \hyperlink{page.\pnum{c02}{3}}{\pnum{c02}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 2.3.1\hspace{0.7em}折扣情形\ \tocdots\ \hyperlink{page.\pnum{c02}{3}}{\pnum{c02}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 2.3.2\hspace{0.7em}有限步数情形\ \tocdots\ \hyperlink{page.\pnum{c02}{4}}{\pnum{c02}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 2.4\hspace{0.7em}分析：值估计定理的证明\ \tocdots\ \hyperlink{page.\pnum{c02}{4}}{\pnum{c02}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 2.4.1\hspace{0.7em}方差引理\ \tocdots\ \hyperlink{page.\pnum{c02}{4}}{\pnum{c02}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 2.4.2\hspace{0.7em}完成证明\ \tocdots\ \hyperlink{page.\pnum{c02}{5}}{\pnum{c02}{5}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 2.5\hspace{0.7em}文献注记与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c02}{5}}{\pnum{c02}{5}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 3 章\quad 线性特征下的强化学习：何时可行，何时失效？〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c03}{1}}{\pnum{c03}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 3.1\hspace{0.7em}设定与假设阶梯\ \tocdots\ \hyperlink{page.\pnum{c03}{1}}{\pnum{c03}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 3.2\hspace{0.7em}贝尔曼完备性下的正面结果\ \tocdots\ \hyperlink{page.\pnum{c03}{2}}{\pnum{c03}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.2.1\hspace{0.7em}设定与数据模型\ \tocdots\ \hyperlink{page.\pnum{c03}{2}}{\pnum{c03}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.2.2\hspace{0.7em}算法：最小二乘值迭代（LSVI）\ \tocdots\ \hyperlink{page.\pnum{c03}{2}}{\pnum{c03}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.2.3\hspace{0.7em}主保证：生成模型下的 LSVI\ \tocdots\ \hyperlink{page.\pnum{c03}{2}}{\pnum{c03}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.2.4\hspace{0.7em}定理 3.2 的证明\ \tocdots\ \hyperlink{page.\pnum{c03}{3}}{\pnum{c03}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 3.3\hspace{0.7em}贝尔曼完备性下的离线扩展\ \tocdots\ \hyperlink{page.\pnum{c03}{4}}{\pnum{c03}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.3.1\hspace{0.7em}离线数据模型与覆盖条件\ \tocdots\ \hyperlink{page.\pnum{c03}{4}}{\pnum{c03}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.3.2\hspace{0.7em}离线策略优化（LSVI）\ \tocdots\ \hyperlink{page.\pnum{c03}{4}}{\pnum{c03}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.3.3\hspace{0.7em}离线策略评估（LSPE）\ \tocdots\ \hyperlink{page.\pnum{c03}{4}}{\pnum{c03}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 3.4\hspace{0.7em}较弱线性概念下的负面结果\ \tocdots\ \hyperlink{page.\pnum{c03}{4}}{\pnum{c03}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.4.1\hspace{0.7em}线性 $Q^{\star}$ 可实现下的信息论下界\ \tocdots\ \hyperlink{page.\pnum{c03}{5}}{\pnum{c03}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 3.4.2\hspace{0.7em}全策略线性可实现下的离线不可能性\ \tocdots\ \hyperlink{page.\pnum{c03}{5}}{\pnum{c03}{5}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 3.5\hspace{0.7em}文献注记与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c03}{6}}{\pnum{c03}{6}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 4 章\quad 大规模 MDP 中的近似动态规划：离线学习与覆盖〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c04}{1}}{\pnum{c04}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 4.1\hspace{0.7em}离线 RL 中的拟合 Q 迭代（FQI）\ \tocdots\ \hyperlink{page.\pnum{c04}{1}}{\pnum{c04}{1}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 4.1.1\hspace{0.7em}两个显式条件：覆盖与贝尔曼逼近\ \tocdots\ \hyperlink{page.\pnum{c04}{1}}{\pnum{c04}{1}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 4.1.2\hspace{0.7em}FQI 算法\ \tocdots\ \hyperlink{page.\pnum{c04}{2}}{\pnum{c04}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 4.1.3\hspace{0.7em}主保证：得到什么、付出什么\ \tocdots\ \hyperlink{page.\pnum{c04}{2}}{\pnum{c04}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 4.1.4\hspace{0.7em}没有覆盖会发生什么：一个最小的不可能例子\ \tocdots\ \hyperlink{page.\pnum{c04}{3}}{\pnum{c04}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 4.2\hspace{0.7em}选读：不可知策略搜索与步数壁垒\ \tocdots\ \hyperlink{page.\pnum{c04}{3}}{\pnum{c04}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 4.3\hspace{0.7em}文献注记与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c04}{4}}{\pnum{c04}{4}}\par}\vspace{1pt}
+\tocgap\noindent{\large\bfseries\color{deep}第二部分\quad 策略性探索（Strategic Exploration）\ \tocdots\ \hyperlink{page.\pnum{c05}{1}}{\pnum{c05}{1}}}\par\smallgap
+{\leftskip=0pt\noindent\textbf{第 5 章\quad 多臂老虎机与线性老虎机〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c05}{1}}{\pnum{c05}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 5.1\hspace{0.7em}$K$ 臂老虎机问题\ \tocdots\ \hyperlink{page.\pnum{c05}{2}}{\pnum{c05}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 5.1.1\hspace{0.7em}基线方法：先探索后承诺\ \tocdots\ \hyperlink{page.\pnum{c05}{2}}{\pnum{c05}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 5.1.2\hspace{0.7em}置信上界（UCB）算法\ \tocdots\ \hyperlink{page.\pnum{c05}{3}}{\pnum{c05}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 5.2\hspace{0.7em}线性老虎机：处理大规模动作空间\ \tocdots\ \hyperlink{page.\pnum{c05}{5}}{\pnum{c05}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 5.2.1\hspace{0.7em}LinUCB 算法\ \tocdots\ \hyperlink{page.\pnum{c05}{6}}{\pnum{c05}{6}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 5.2.2\hspace{0.7em}上界与下界\ \tocdots\ \hyperlink{page.\pnum{c05}{7}}{\pnum{c05}{7}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 5.3\hspace{0.7em}LinUCB 分析\ \tocdots\ \hyperlink{page.\pnum{c05}{8}}{\pnum{c05}{8}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 5.3.1\hspace{0.7em}遗憾分析\ \tocdots\ \hyperlink{page.\pnum{c05}{9}}{\pnum{c05}{9}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 5.3.2\hspace{0.7em}置信性分析\ \tocdots\ \hyperlink{page.\pnum{c05}{10}}{\pnum{c05}{10}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 5.4\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c05}{11}}{\pnum{c05}{11}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 6 章\quad 表格型 MDP 中的策略性探索〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c06}{1}}{\pnum{c06}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 6.1\hspace{0.7em}问题设定与遗憾\ \tocdots\ \hyperlink{page.\pnum{c06}{2}}{\pnum{c06}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 6.2\hspace{0.7em}为什么探索必须具有策略性\ \tocdots\ \hyperlink{page.\pnum{c06}{3}}{\pnum{c06}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 6.3\hspace{0.7em}算法：置信上界价值迭代（UCBVI）\ \tocdots\ \hyperlink{page.\pnum{c06}{3}}{\pnum{c06}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 6.4\hspace{0.7em}一个简单的遗憾分析\ \tocdots\ \hyperlink{page.\pnum{c06}{4}}{\pnum{c06}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.4.1\hspace{0.7em}时间一致的转移集中事件\ \tocdots\ \hyperlink{page.\pnum{c06}{5}}{\pnum{c06}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.4.2\hspace{0.7em}乐观性\ \tocdots\ \hyperlink{page.\pnum{c06}{6}}{\pnum{c06}{6}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.4.3\hspace{0.7em}单回合分解\ \tocdots\ \hyperlink{page.\pnum{c06}{6}}{\pnum{c06}{6}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.4.4\hspace{0.7em}计数引理\ \tocdots\ \hyperlink{page.\pnum{c06}{7}}{\pnum{c06}{7}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.4.5\hspace{0.7em}定理 6.1 的证明\ \tocdots\ \hyperlink{page.\pnum{c06}{7}}{\pnum{c06}{7}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 6.5\hspace{0.7em}改进的遗憾界\ \tocdots\ \hyperlink{page.\pnum{c06}{8}}{\pnum{c06}{8}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.5.1\hspace{0.7em}Bernstein 型转移界\ \tocdots\ \hyperlink{page.\pnum{c06}{9}}{\pnum{c06}{9}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.5.2\hspace{0.7em}递归控制乐观间隙\ \tocdots\ \hyperlink{page.\pnum{c06}{10}}{\pnum{c06}{10}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 6.5.3\hspace{0.7em}单回合遗憾界与求和\ \tocdots\ \hyperlink{page.\pnum{c06}{11}}{\pnum{c06}{11}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 6.6\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c06}{13}}{\pnum{c06}{13}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 7 章\quad 线性参数化 MDP〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c07}{1}}{\pnum{c07}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 7.1\hspace{0.7em}设定：在线回合制学习与遗憾\ \tocdots\ \hyperlink{page.\pnum{c07}{2}}{\pnum{c07}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 7.2\hspace{0.7em}线性 MDP 模型\ \tocdots\ \hyperlink{page.\pnum{c07}{3}}{\pnum{c07}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 7.3\hspace{0.7em}关键性质：Bellman 备份对于特征是线性的\ \tocdots\ \hyperlink{page.\pnum{c07}{3}}{\pnum{c07}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 7.4\hspace{0.7em}Lin-UCBVI：岭回归与乐观规划\ \tocdots\ \hyperlink{page.\pnum{c07}{4}}{\pnum{c07}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 7.4.1\hspace{0.7em}$(P_h^{\star}f)(s,a)$ 的逐阶段岭回归\ \tocdots\ \hyperlink{page.\pnum{c07}{4}}{\pnum{c07}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 7.4.2\hspace{0.7em}乐观规划与策略选择\ \tocdots\ \hyperlink{page.\pnum{c07}{4}}{\pnum{c07}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 7.5\hspace{0.7em}遗憾保证与分析\ \tocdots\ \hyperlink{page.\pnum{c07}{5}}{\pnum{c07}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 7.5.1\hspace{0.7em}依赖价值的目标的一致置信界\ \tocdots\ \hyperlink{page.\pnum{c07}{5}}{\pnum{c07}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 7.5.2\hspace{0.7em}乐观性与单回合界\ \tocdots\ \hyperlink{page.\pnum{c07}{6}}{\pnum{c07}{6}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 7.5.3\hspace{0.7em}通过椭圆势函数求和\ \tocdots\ \hyperlink{page.\pnum{c07}{7}}{\pnum{c07}{7}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 7.6\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c07}{8}}{\pnum{c07}{8}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 8 章\quad 有界 Bellman 秩下的泛化〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c08}{1}}{\pnum{c08}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 8.1\hspace{0.7em}问题设定\ \tocdots\ \hyperlink{page.\pnum{c08}{2}}{\pnum{c08}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 8.2\hspace{0.7em}Bellman 秩\ \tocdots\ \hyperlink{page.\pnum{c08}{3}}{\pnum{c08}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.2.1\hspace{0.7em}$V$-Bellman 秩\ \tocdots\ \hyperlink{page.\pnum{c08}{3}}{\pnum{c08}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.2.2\hspace{0.7em}$Q$-Bellman 秩\ \tocdots\ \hyperlink{page.\pnum{c08}{3}}{\pnum{c08}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.2.3\hspace{0.7em}两个基准例子\ \tocdots\ \hyperlink{page.\pnum{c08}{4}}{\pnum{c08}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 8.3\hspace{0.7em}有界 Bellman 秩下的 PAC-RL\ \tocdots\ \hyperlink{page.\pnum{c08}{4}}{\pnum{c08}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.3.1\hspace{0.7em}一致收敛原语\ \tocdots\ \hyperlink{page.\pnum{c08}{4}}{\pnum{c08}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.3.2\hspace{0.7em}算法：Bellman 秩乐观消元\ \tocdots\ \hyperlink{page.\pnum{c08}{5}}{\pnum{c08}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.3.3\hspace{0.7em}主要 PAC 保证\ \tocdots\ \hyperlink{page.\pnum{c08}{6}}{\pnum{c08}{6}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.3.4\hspace{0.7em}具体实例化\ \tocdots\ \hyperlink{page.\pnum{c08}{6}}{\pnum{c08}{6}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 8.4\hspace{0.7em}模型动物园：更多有界 Bellman 秩实例\ \tocdots\ \hyperlink{page.\pnum{c08}{7}}{\pnum{c08}{7}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.4.1\hspace{0.7em}线性 $Q^{\star}$ 与线性 $V^{\star}$（受限的一致类）\ \tocdots\ \hyperlink{page.\pnum{c08}{7}}{\pnum{c08}{7}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.4.2\hspace{0.7em}$Q^{\star}$-状态抽象\ \tocdots\ \hyperlink{page.\pnum{c08}{8}}{\pnum{c08}{8}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.4.3\hspace{0.7em}低占用结构\ \tocdots\ \hyperlink{page.\pnum{c08}{8}}{\pnum{c08}{8}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.4.4\hspace{0.7em}低秩转移与表示学习\ \tocdots\ \hyperlink{page.\pnum{c08}{8}}{\pnum{c08}{8}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 8.4.5\hspace{0.7em}稀疏线性 MDP 与特征选择\ \tocdots\ \hyperlink{page.\pnum{c08}{9}}{\pnum{c08}{9}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 8.5\hspace{0.7em}分析\ \tocdots\ \hyperlink{page.\pnum{c08}{10}}{\pnum{c08}{10}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 8.6\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c08}{12}}{\pnum{c08}{12}}\par}\vspace{1pt}
+\tocgap\noindent{\large\bfseries\color{deep}第三部分\quad 策略优化（Policy Optimization）\ \tocdots\ \hyperlink{page.\pnum{c09}{1}}{\pnum{c09}{1}}}\par\smallgap
+{\leftskip=0pt\noindent\textbf{第 9 章\quad 策略梯度方法与非凸优化〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c09}{1}}{\pnum{c09}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 9.1\hspace{0.7em}策略梯度表达式\ \tocdots\ \hyperlink{page.\pnum{c09}{2}}{\pnum{c09}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 9.2\hspace{0.7em}Monte Carlo 梯度估计\ \tocdots\ \hyperlink{page.\pnum{c09}{4}}{\pnum{c09}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 9.2.1\hspace{0.7em}基线\ \tocdots\ \hyperlink{page.\pnum{c09}{4}}{\pnum{c09}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 9.3\hspace{0.7em}非凸优化\ \tocdots\ \hyperlink{page.\pnum{c09}{5}}{\pnum{c09}{5}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 9.4\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c09}{7}}{\pnum{c09}{7}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 10 章\quad 最优性〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c10}{1}}{\pnum{c10}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 10.1\hspace{0.7em}消失梯度与覆盖的必要性\ \tocdots\ \hyperlink{page.\pnum{c10}{2}}{\pnum{c10}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 10.2\hspace{0.7em}softmax 策略的策略梯度上升\ \tocdots\ \hyperlink{page.\pnum{c10}{3}}{\pnum{c10}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 10.3\hspace{0.7em}对数障碍正则化\ \tocdots\ \hyperlink{page.\pnum{c10}{3}}{\pnum{c10}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 10.4\hspace{0.7em}自然策略梯度\ \tocdots\ \hyperlink{page.\pnum{c10}{4}}{\pnum{c10}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 10.5\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c10}{6}}{\pnum{c10}{6}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 11 章\quad 函数逼近与自然策略梯度〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c11}{1}}{\pnum{c11}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 11.1\hspace{0.7em}相容函数逼近与 NPG\ \tocdots\ \hyperlink{page.\pnum{c11}{2}}{\pnum{c11}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 11.2\hspace{0.7em}例：NPG 与 Q-NPG\ \tocdots\ \hyperlink{page.\pnum{c11}{2}}{\pnum{c11}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 11.2.1\hspace{0.7em}对数线性策略类\ \tocdots\ \hyperlink{page.\pnum{c11}{3}}{\pnum{c11}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 11.2.2\hspace{0.7em}神经策略类\ \tocdots\ \hyperlink{page.\pnum{c11}{3}}{\pnum{c11}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 11.3\hspace{0.7em}近似 NPG 更新的遗憾引理\ \tocdots\ \hyperlink{page.\pnum{c11}{3}}{\pnum{c11}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 11.4\hspace{0.7em}带函数逼近的 Q-NPG\ \tocdots\ \hyperlink{page.\pnum{c11}{4}}{\pnum{c11}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 11.5\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c11}{5}}{\pnum{c11}{5}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 12 章\quad 保守策略优化〔全文翻译〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c12}{1}}{\pnum{c12}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 12.1\hspace{0.7em}保守策略迭代\ \tocdots\ \hyperlink{page.\pnum{c12}{2}}{\pnum{c12}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 12.1.1\hspace{0.7em}CPI 算法\ \tocdots\ \hyperlink{page.\pnum{c12}{2}}{\pnum{c12}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 12.2\hspace{0.7em}信赖域策略优化\ \tocdots\ \hyperlink{page.\pnum{c12}{3}}{\pnum{c12}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 12.2.1\hspace{0.7em}近端策略优化\ \tocdots\ \hyperlink{page.\pnum{c12}{4}}{\pnum{c12}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 12.2.2\hspace{0.7em}平均信赖域约束的局限\ \tocdots\ \hyperlink{page.\pnum{c12}{4}}{\pnum{c12}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 12.3\hspace{0.7em}带正交化与逐行归一化的策略梯度\ \tocdots\ \hyperlink{page.\pnum{c12}{4}}{\pnum{c12}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 12.3.1\hspace{0.7em}策略梯度正交化\ \tocdots\ \hyperlink{page.\pnum{c12}{4}}{\pnum{c12}{4}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 12.3.2\hspace{0.7em}逐行归一化策略梯度\ \tocdots\ \hyperlink{page.\pnum{c12}{5}}{\pnum{c12}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 12.3.3\hspace{0.7em}非线性策略中的组合\ \tocdots\ \hyperlink{page.\pnum{c12}{5}}{\pnum{c12}{5}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 12.3.4\hspace{0.7em}补充证明与附加结果\ \tocdots\ \hyperlink{page.\pnum{c12}{6}}{\pnum{c12}{6}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 12.4\hspace{0.7em}文献评注与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c12}{6}}{\pnum{c12}{6}}\par}\vspace{1pt}
+\tocgap\noindent{\large\bfseries\color{deep}第四部分\quad 进阶主题（Further Topics）\ \tocdots\ \hyperlink{page.\pnum{c13}{1}}{\pnum{c13}{1}}}\par\smallgap
+{\leftskip=0pt\noindent\textbf{第 13 章\quad 模仿学习〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c13}{1}}{\pnum{c13}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 13.1\hspace{0.7em}设定\ \tocdots\ \hyperlink{page.\pnum{c13}{1}}{\pnum{c13}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 13.2\hspace{0.7em}离线 IL：行为克隆（BC）\ \tocdots\ \hyperlink{page.\pnum{c13}{1}}{\pnum{c13}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 13.3\hspace{0.7em}混合设定：统计收益与算法\ \tocdots\ \hyperlink{page.\pnum{c13}{2}}{\pnum{c13}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 13.3.1\hspace{0.7em}推广到不可知设定\ \tocdots\ \hyperlink{page.\pnum{c13}{2}}{\pnum{c13}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 13.4\hspace{0.7em}最大熵逆强化学习（MaxEnt-IRL）\ \tocdots\ \hyperlink{page.\pnum{c13}{3}}{\pnum{c13}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 13.4.1\hspace{0.7em}表述与最大熵原理\ \tocdots\ \hyperlink{page.\pnum{c13}{3}}{\pnum{c13}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 13.4.2\hspace{0.7em}算法\ \tocdots\ \hyperlink{page.\pnum{c13}{3}}{\pnum{c13}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 13.4.3\hspace{0.7em}最大熵 RL：实现式 (13.4) 的规划或然器\ \tocdots\ \hyperlink{page.\pnum{c13}{3}}{\pnum{c13}{3}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 13.5\hspace{0.7em}交互式模仿学习：AggreVaTe 及其对离线 IL 的统计优势\ \tocdots\ \hyperlink{page.\pnum{c13}{4}}{\pnum{c13}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 13.6\hspace{0.7em}文献注记与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c13}{5}}{\pnum{c13}{5}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{第 14 章\quad 线性二次调节器（LQR）〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c14}{1}}{\pnum{c14}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent 14.1\hspace{0.7em}LQR 模型\ \tocdots\ \hyperlink{page.\pnum{c14}{1}}{\pnum{c14}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 14.2\hspace{0.7em}贝尔曼最优性：值迭代与代数 Riccati 方程\ \tocdots\ \hyperlink{page.\pnum{c14}{1}}{\pnum{c14}{1}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 14.2.1\hspace{0.7em}有限步数 LQR 的规划\ \tocdots\ \hyperlink{page.\pnum{c14}{2}}{\pnum{c14}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 14.2.2\hspace{0.7em}无限步数 LQR 的规划\ \tocdots\ \hyperlink{page.\pnum{c14}{2}}{\pnum{c14}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 14.3\hspace{0.7em}求 $P^{\star}$ 与 $K^{\star}$ 的凸规划\ \tocdots\ \hyperlink{page.\pnum{c14}{2}}{\pnum{c14}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 14.3.1\hspace{0.7em}无限步数 LQR 的原问题\ \tocdots\ \hyperlink{page.\pnum{c14}{2}}{\pnum{c14}{2}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 14.3.2\hspace{0.7em}对偶问题\ \tocdots\ \hyperlink{page.\pnum{c14}{2}}{\pnum{c14}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 14.4\hspace{0.7em}策略迭代、高斯--牛顿与 NPG\ \tocdots\ \hyperlink{page.\pnum{c14}{3}}{\pnum{c14}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 14.4.1\hspace{0.7em}梯度表达式\ \tocdots\ \hyperlink{page.\pnum{c14}{3}}{\pnum{c14}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 14.4.2\hspace{0.7em}收敛率\ \tocdots\ \hyperlink{page.\pnum{c14}{3}}{\pnum{c14}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent 14.4.3\hspace{0.7em}高斯--牛顿情形的分析\ \tocdots\ \hyperlink{page.\pnum{c14}{4}}{\pnum{c14}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 14.5\hspace{0.7em}线性动力系统的系统级综合（SLS）\ \tocdots\ \hyperlink{page.\pnum{c14}{5}}{\pnum{c14}{5}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent 14.6\hspace{0.7em}文献注记与延伸阅读\ \tocdots\ \hyperlink{page.\pnum{c14}{5}}{\pnum{c14}{5}}\par}\vspace{1pt}
+\tocgap\noindent{\large\bfseries\color{deep}第五部分\quad 附录（Appendix）\ \tocdots\ \hyperlink{page.\pnum{c15}{1}}{\pnum{c15}{1}}}\par\smallgap
+{\leftskip=0pt\noindent\textbf{附录 A\quad 集中不等式〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c15}{1}}{\pnum{c15}{1}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent A.1\hspace{0.7em}标量集中\ \tocdots\ \hyperlink{page.\pnum{c15}{1}}{\pnum{c15}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent A.2\hspace{0.7em}次高斯随机变量\ \tocdots\ \hyperlink{page.\pnum{c15}{1}}{\pnum{c15}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent A.3\hspace{0.7em}鞅集中\ \tocdots\ \hyperlink{page.\pnum{c15}{1}}{\pnum{c15}{1}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent A.4\hspace{0.7em}离散分布的集中\ \tocdots\ \hyperlink{page.\pnum{c15}{2}}{\pnum{c15}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent A.5\hspace{0.7em}自归一化界与最小二乘\ \tocdots\ \hyperlink{page.\pnum{c15}{2}}{\pnum{c15}{2}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent A.6\hspace{0.7em}其他界\ \tocdots\ \hyperlink{page.\pnum{c15}{3}}{\pnum{c15}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent A.6.1\hspace{0.7em}覆盖数与 $\epsilon$-网的一致化\ \tocdots\ \hyperlink{page.\pnum{c15}{3}}{\pnum{c15}{3}}\par}\vspace{1pt}
+{\leftskip=4.0em\noindent A.6.2\hspace{0.7em}贝尔曼秩损失的一致收敛原语\ \tocdots\ \hyperlink{page.\pnum{c15}{4}}{\pnum{c15}{4}}\par}\vspace{1pt}
+{\leftskip=0pt\noindent\textbf{附录 B\quad 线性可实现的 $Q^{\star}$ 也可指数难〔导读〕}\ \tocdots\ \textbf{\hyperlink{page.\pnum{c15}{4}}{\pnum{c15}{4}}}\par}\vspace{3pt}
+{\leftskip=1.8em\noindent B.1\hspace{0.7em}构造\ \tocdots\ \hyperlink{page.\pnum{c15}{4}}{\pnum{c15}{4}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent B.2\hspace{0.7em}关键不等式：$a^{\star}$ 处处贪心\ \tocdots\ \hyperlink{page.\pnum{c15}{5}}{\pnum{c15}{5}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent B.3\hspace{0.7em}可实现性与贝尔曼最优性\ \tocdots\ \hyperlink{page.\pnum{c15}{5}}{\pnum{c15}{5}}\par}\vspace{1pt}
+{\leftskip=1.8em\noindent B.4\hspace{0.7em}定理 B.1 的证明梗概\ \tocdots\ \hyperlink{page.\pnum{c15}{5}}{\pnum{c15}{5}}\par}\vspace{1pt}
+
+\clearpage
+
+% ==================== 正文（合并各章 PDF） ====================
+\chaptertex{c01}{第一章导读_马尔可夫决策过程}
+\chaptertex{c02}{第二章导读_生成模型下的样本复杂度}
+\chaptertex{c03}{第三章导读_线性特征下的强化学习}
+\chaptertex{c04}{第四章导读_近似动态规划_离线学习与覆盖}
+\chaptertex{c05}{强化学习理论与算法_第五章_中文翻译}
+\chaptertex{c06}{强化学习理论与算法_第六章_中文翻译}
+\chaptertex{c07}{强化学习理论与算法_第七章_中文翻译}
+\chaptertex{c08}{强化学习理论与算法_第八章_中文翻译}
+\chaptertex{c09}{强化学习理论与算法_第九章_中文翻译}
+\chaptertex{c10}{强化学习理论与算法_第十章_中文翻译}
+\chaptertex{c11}{强化学习理论与算法_第十一章_中文翻译}
+\chaptertex{c12}{强化学习理论与算法_第十二章_中文翻译}
+\chaptertex{c13}{第十三章导读_模仿学习}
+\chaptertex{c14}{第十四章导读_线性二次调节器}
+\chaptertex{c15}{附录AB导读_集中不等式与线性可实现性下界}
+
+\end{document}

@@ -1,0 +1,175 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.35cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,microtype,xcolor,fancyhdr,hyperref,bookmark}
+\begin{document}\maketitle\thispagestyle{empty}
+\input{强化学习理论与算法_第十一章_中文翻译_设置.tex}
+\begin{center}\begin{minipage}{.86\textwidth}\small\textbf{译注：}对应原书第十一章（源 PDF 第 143--151 页，书内页码 131--139）。公式、假设、定理与引理编号依原文保留。\end{minipage}\end{center}\clearpage
+\setcounter{section}{10}
+\section{函数逼近与自然策略梯度}
+
+第 10.5 节在表格型 softmax 策略类中分析了自然策略梯度（NPG）并得到全局收敛保证。现在转向函数逼近，策略类
+\[\Pi=\{\pi_\theta:\theta\in\R^d\}\]
+可能远小于全部随机策略，且不再假设它包含最优策略。因此采用不可知视角：给定初始分布 $\rho$，相对于比较策略 $\widetilde\pi$（通常但不一定是类内最佳策略）给出保证。我们关注
+\begin{equation*}\theta\leftarrow\theta+\eta F_\rho(\theta)^\dagger\nabla_\theta V^{\pi_\theta}(\rho),\tag{11.1}\end{equation*}
+以及相关的 Q-NPG。核心是基于\emph{相容函数逼近}的精确“逼近--估计”分解。
+
+\subsection{相容函数逼近与 NPG}
+固定初始分布 $\mu$ 和参数 $\theta$，简记 $\pi=\pi_\theta$，定义
+\[F_\mu(\theta):=\E_{s\sim d_\mu^\pi,a\sim\pi(\cdot|s)}
+[\nabla_\theta\log\pi(a|s)\nabla_\theta\log\pi(a|s)^\top].\]
+相容函数逼近就是用得分特征 $\nabla_\theta\log\pi(a|s)$ 回归优势函数。
+
+\begin{lemma}[相容函数逼近]
+令 $w^\star$ 为
+\[\min_{w\in\R^d}\E_{d_\mu^\pi,\pi}
+[(A^\pi(s,a)-w^\top\nabla_\theta\log\pi(a|s))^2]\]
+的任意最小化解，并定义
+$\widehat A^\pi(s,a)=(w^\star)^\top\nabla_\theta\log\pi(a|s)$。则
+\[\nabla_\theta V^\pi(\mu)=\frac1{1-\gamma}\E_{d_\mu^\pi,\pi}
+[\nabla_\theta\log\pi(a|s)\widehat A^\pi(s,a)].\]
+\end{lemma}
+\begin{proofcn}
+一阶最优条件为
+\begin{equation*}\E_{d_\mu^\pi,\pi}[(A^\pi-(w^\star)^\top\nabla\log\pi)\nabla\log\pi]=0.\tag{11.2}\end{equation*}
+整理并使用定理 9.4 的优势形式即得。
+\end{proofcn}
+
+\begin{lemma}
+若 $w^\star$ 是上述问题的最小欧氏范数解，则
+\[F_\mu(\theta)^\dagger\nabla_\theta V^\pi(\mu)=\frac1{1-\gamma}w^\star.\]
+\end{lemma}
+\begin{proofcn}
+由 (11.2)，$F_\mu(\theta)w^\star=(1-\gamma)\nabla V^\pi(\mu)$。$w^\star$ 是该线性系统的最小范数解，恰为 Moore--Penrose 伪逆解。
+\end{proofcn}
+因此 NPG 可视为 $\theta\leftarrow\theta+\eta w^\star/(1-\gamma)$。
+
+\subsection{例：NPG 与 Q-NPG}
+考虑
+\begin{equation*}
+\pi_\theta(a|s)=\frac{\exp(f_\theta(s,a))}{\sum_{a'}\exp(f_\theta(s,a'))},\qquad\theta\in\R^d.
+\tag{11.3}
+\end{equation*}
+
+\subsubsection{对数线性策略类}
+若 $f_\theta(s,a)=\theta^\top\phi_{s,a}$，定义中心化特征
+\[\bar\phi_{s,a}^\pi:=\phi_{s,a}-\E_{a'\sim\pi(\cdot|s)}\phi_{s,a'},\]
+则 $\nabla\log\pi_\theta(a|s)=\bar\phi_{s,a}^{\pi_\theta}$。忽略学习率缩放，NPG 等价于
+\[\theta\leftarrow\theta+\eta w^\star,\qquad
+w^\star\in\arg\min_w\E_{d_\rho^{\pi_\theta},\pi_\theta}
+[(A^{\pi_\theta}(s,a)-w^\top\bar\phi_{s,a}^{\pi_\theta})^2].\]
+回归 $Q$ 而非 $A$ 的变体为
+\[w^\star\in\arg\min_w\E_{d_\rho^{\pi_\theta},\pi_\theta}
+[(Q^{\pi_\theta}(s,a)-w^\top\phi_{s,a})^2],\]
+称为 Q-NPG。更新 $\theta\leftarrow\theta+\eta w$ 在策略空间诱导
+\[\pi(a|s)\leftarrow\frac{\pi(a|s)e^{\eta w^\top\phi_{s,a}}}{Z_s}.\]
+NPG 中可用中心化特征替代 $\phi$，差值只是被归一化吸收的状态偏移。
+
+\subsubsection{神经策略类}
+令
+$g_\theta(s,a)=\nabla f_\theta(s,a)-\E_{a'\sim\pi_\theta}\nabla f_\theta(s,a')$，则
+$\nabla\log\pi_\theta(a|s)=g_\theta(s,a)$。NPG 与 Q-NPG 分别回归
+\[A^{\pi_\theta}(s,a)\approx w^\top g_\theta(s,a),
+\qquad Q^{\pi_\theta}(s,a)\approx w^\top\nabla f_\theta(s,a).\]
+
+\subsection{近似 NPG 更新的遗憾引理}
+考虑任意更新
+\begin{equation*}\theta^{(t+1)}=\theta^{(t)}+\eta w^{(t)}.\tag{11.4}\end{equation*}
+令比较策略为 $\widetilde\pi$，记 $\widetilde d=d_\rho^{\widetilde\pi}$。
+
+\begin{lemma}[NPG 遗憾引理]
+假设对所有 $(s,a)$，$\theta\mapsto\log\pi_\theta(a|s)$ 为 $\beta$-光滑。由均匀策略初始化，且 $\|w^{(t)}\|_2\le W$。定义
+\[\mathrm{err}_t:=\E_{s\sim\widetilde d,a\sim\widetilde\pi}
+[A^{(t)}(s,a)-(w^{(t)})^\top\nabla\log\pi^{(t)}(a|s)].\]
+若 $\eta=\sqrt{2\log|\cA|/(\beta W^2T)}$，则
+\[\min_{t<T}\{V^{\widetilde\pi}(\rho)-V^{(t)}(\rho)\}
+\le\frac1{1-\gamma}\left(W\sqrt{\frac{2\beta\log|\cA|}{T}}
++\frac1T\sum_{t<T}\mathrm{err}_t\right).\]
+\end{lemma}
+\begin{proofcn}
+由 $\log\pi_\theta(a|s)$ 的光滑性，
+\[\E_{\widetilde d,\widetilde\pi}[\KL(\widetilde\pi_s\|\pi_s^{(t)})-
+\KL(\widetilde\pi_s\|\pi_s^{(t+1)})]
+\ge\eta\E_{\widetilde d,\widetilde\pi}[\nabla\log\pi^{(t)\top}w^{(t)}]-\frac{\beta\eta^2W^2}{2}.\]
+加减 $A^{(t)}$，再用性能差异引理，得到
+\begin{align*}
+(1-\gamma)\eta(V^{\widetilde\pi}-V^{(t)})
+&\le\E_{\widetilde d}[\KL(\widetilde\pi_s\|\pi_s^{(t)})-KL(\widetilde\pi_s\|\pi_s^{(t+1)})]\\
+&\quad+\frac{\beta\eta^2W^2}{2}+\eta\mathrm{err}_t.
+\end{align*}
+对 $t$ 求和并望远镜消去；均匀初始化使 KL 至多为 $\log|\cA|$。代入所选 $\eta$ 即得。
+\end{proofcn}
+当 $\mathrm{err}_t=0$ 时得到 $O(T^{-1/2})$，虽慢于表格精确 NPG 的 $O(1/T)$，但该引理能清晰隔离逼近与估计误差。
+
+\subsection{带函数逼近的 Q-NPG}
+对数线性策略下，对状态--动作分布 $\upsilon$ 定义
+\[L(w;\theta,\upsilon):=\E_{(s,a)\sim\upsilon}[(Q^{\pi_\theta}(s,a)-w^\top\phi_{s,a})^2].\]
+对起始对 $(s_0,a_0)$，定义
+\begin{equation*}d_{s_0,a_0}^\pi(s,a):=(1-\gamma)\sum_{t=0}^\infty\gamma^t
+\Prb_\pi(s_t=s,a_t=a|s_0,a_0).\tag{11.5}\end{equation*}
+对 $\nu\in\Delta(\cS\times\cA)$，令
+$d_\nu^\pi=\E_{(s_0,a_0)\sim\nu}d_{s_0,a_0}^\pi$，简记
+$d^{(t)}=d_\nu^{\pi^{(t)}}$。近似 Q-NPG 更新为
+\begin{equation*}\theta^{(t+1)}=\theta^{(t)}+\eta w^{(t)},\qquad
+w^{(t)}\in\cW:=\{w:\|w\|_2\le W\},\tag{11.6}\end{equation*}
+并令 $w_\star^{(t)}\in\arg\min_{w\in\cW}L(w;\theta^{(t)},d^{(t)})$。
+
+\begin{assumption}[逼近与估计误差]
+对所有 $t<T$，
+\[L(w^{(t)};\theta^{(t)},d^{(t)})-L(w_\star^{(t)};\theta^{(t)},d^{(t)})\le\epsilon_{\rm stat},
+\quad L(w_\star^{(t)};\theta^{(t)},d^{(t)})\le\epsilon_{\rm approx}.\]
+\end{assumption}
+
+令 $\Sigma_\upsilon=\E_\upsilon[\phi_{s,a}\phi_{s,a}^\top]$。固定比较策略 $\pi^\star$，定义
+$d^\star(s,a)=d_\rho^{\pi^\star}(s)\Unif(\cA)(a)$。
+
+\begin{assumption}[相对条件数]
+\[\kappa:=\sup_{w\ne0}\frac{w^\top\Sigma_{d^\star}w}{w^\top\Sigma_\nu w}<\infty.\]
+\end{assumption}
+即 $\nu$ 覆盖比较分布下相关的特征方向；这是特征空间而非状态空间覆盖。
+
+\begin{theorem}
+固定 $\rho,\nu$ 和任意比较策略 $\pi^\star$。假设对数线性策略类、假设 11.4--11.5 以及 $\|\phi_{s,a}\|_2\le B$。若 $\theta^{(0)}=0$ 且
+$\eta=\sqrt{2\log|\cA|/(B^2W^2T)}$，则
+\begin{align*}
+\E\min_{t<T}\{V^{\pi^\star}(\rho)-V^{(t)}(\rho)\}
+&\le\frac{BW}{1-\gamma}\sqrt{\frac{2\log|\cA|}{T}}\\
+&\quad+\frac2{1-\gamma}\sqrt{\frac{|\cA|}{1-\gamma}
+\left\|\frac{d^\star}{\nu}\right\|_\infty\epsilon_{\rm approx}}
++\frac2{1-\gamma}\sqrt{\frac{|\cA|\kappa}{1-\gamma}\epsilon_{\rm stat}}.
+\end{align*}
+\end{theorem}
+\begin{proofcn}
+$\log\pi_\theta(a|s)$ 关于 $\theta$ 为 $B^2$-光滑。应用引理 11.3，并把误差分解为
+$\mathrm{err}_t=T_{1,t}+T_{2,t}$，其中用 $w_\star^{(t)}$ 替换 $w^{(t)}$ 产生 $T_{1,t}$，二者之差产生 $T_{2,t}$。
+
+令 $e_t(s,a)=Q^{(t)}(s,a)-(w_\star^{(t)})^\top\phi_{s,a}$。中心化使
+$A^{(t)}-(w_\star^{(t)})^\top\bar\phi=e_t-\E_{a'\sim\pi^{(t)}}e_t$。Cauchy--Schwarz 及
+$d^\star=d_\rho^{\pi^\star}\Unif(\cA)$ 给出
+\[|T_{1,t}|\le2\sqrt{|\cA|L(w_\star^{(t)};\theta^{(t)},d^\star)}.\]
+又因 $d^{(t)}=d_\nu^{\pi^{(t)}}\ge(1-\gamma)\nu$，
+\[L(w_\star^{(t)};\theta^{(t)},d^\star)
+\le\frac1{1-\gamma}\left\|\frac{d^\star}{\nu}\right\|_\infty\epsilon_{\rm approx}.
+\]
+故
+\[|T_{1,t}|\le2\sqrt{\frac{|\cA|}{1-\gamma}
+\left\|\frac{d^\star}{\nu}\right\|_\infty\epsilon_{\rm approx}}.\]
+
+令 $u_t=w_\star^{(t)}-w^{(t)}$。同样论证给出
+$|T_{2,t}|\le2\sqrt{|\cA|u_t^\top\Sigma_{d^\star}u_t}$。由相对条件数和覆盖，
+\[u_t^\top\Sigma_{d^\star}u_t\le\frac\kappa{1-\gamma}u_t^\top\Sigma_{d^{(t)}}u_t.\]
+约束最小二乘的一阶最优条件又给出
+\[u_t^\top\Sigma_{d^{(t)}}u_t\le
+L(w^{(t)})-L(w_\star^{(t)})\le\epsilon_{\rm stat}.
+\]
+于是
+$|T_{2,t}|\le2\sqrt{|\cA|\kappa\epsilon_{\rm stat}/(1-\gamma)}$。将两个一致于 $t$ 的界代入引理 11.3，再取期望即得。
+\end{proofcn}
+
+定理揭示两类误差的差异：逼近误差乘以从拟合分布转移至固定比较分布的密度比，这是模型错设的自然代价；估计误差只依赖较温和的相对条件数 $\kappa$。后者只要求 $\nu$ 覆盖相关特征方向，而非均匀覆盖全部状态--动作对，且未必直接依赖状态空间大小。
+
+\subsection{文献评注与延伸阅读}
+相容函数逼近由 Sutton 等（1999）提出，并证明了引理 11.1 的投影恒等式；它与自然策略梯度的紧密联系由 Kakade（2001）指出。引理 11.3 与镜像下降和在线学习分析密切相关，可追溯至 Even-Dar 等（2009）。本章具体保证来自 Agarwal 等（2020d）。对数线性策略的 Q-NPG 与 POLITEX（Abbasi-Yadkori 等，2019）密切相关；神经策略类的类似观点见 Agarwal 等（2020d），神经策略的信赖域和自然梯度分析见 Liu 等（2019）、Schulman 等（2015）。
+
+本章的主要概念信息是：直接策略优化能以相对温和的方式容忍逼近误差。逼近项只通过到固定比较分布的转移因子进入；相比之下，近似价值函数方法通常要求在大得多的分布族下控制误差。
+\vfill\begin{center}\small\color{gray}—— 第十一章完 ——\end{center}
+\end{document}

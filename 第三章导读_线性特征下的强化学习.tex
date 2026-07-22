@@ -1,0 +1,199 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\begin{document}
+\input{第三章导读_线性特征下的强化学习_设置.tex}
+\maketitle
+\vspace{-2.5em}
+
+\begin{kbox}
+前两章的表格型方法中，样本与计算复杂性均按 $|\bS|,|\bA|$ 多项式缩放，无法应对巨大的状态/动作空间。标准应对是引入特征映射 $\phi:\bS\times\bA\to\R^{d}$，用线性预测器 $f_{\theta}(s,a)=\theta^{\top}\phi(s,a)$ 逼近值函数，并希望复杂性参数变成 $d$ 而非 $|\bS||\bA|$。本章围绕一个组织性问题展开：\textbf{线性特征何时真正带来 $\mathrm{poly}(d)$ 样本复杂度——何时从根本上做不到？}答案微妙：正面方向上，存在结构条件使线性方法把 RL 化为一列良态回归问题，得到 $\mathrm{poly}(d,H,1/\epsilon)$ 保证且不显式依赖 $|\bS|,|\bA|$；负面方向上，若干看似自然的“线性可实现性”假设并不够——即便覆盖极好、特征映射已知，样本复杂度仍可能随步数指数增长。本导读按原章结构梳理：假设阶梯、贝尔曼完备性下的正面结果（LSVI）、离线扩展（LSVI/LSPE）、以及较弱线性概念下的两个不可能性定理。
+\end{kbox}
+
+\paragraph{为什么问题微妙（可实现性为何诱人）。}回顾有限步数动态规划：阶段最优贝尔曼算子 $(\bT_h f)(s,a)=r_h(s,a)+\E_{s'\sim P_h}[\max_{a'}f(s',a')]$，最优 $Q$ 函数满足反向递归 $Q^{\star}_H\equiv0$、$Q^{\star}_h=\bT_h Q^{\star}_{h+1}$。一个自然的期望是：若已有较准的 $\Qh_{h+1}\approx Q^{\star}_{h+1}$，就把它代入回溯形成目标 $\bT_h\Qh_{h+1}$，用回归拟合 $\Qh_h$，指望误差跨阶段可控传播——于是似乎只要“可实现性”（如对每个 $h$ 有 $Q^{\star}_h\in\bF$）就足以获得 $\mathrm{poly}(d)$ 样本复杂度。困难在于：动态规划不是单个回归问题，而是回溯的\textbf{复合}——算法不断用自己当前的估计构造新的回归目标。因此关键不仅是 $Q^{\star}$ 是否在假设类中，而是\textbf{沿途生成的目标序列是否始终可以从可得数据中学习}。下面的假设阶梯正是把“哪些结构条件保证这种良性行为、哪些貌似自然的线性条件不保证”说清楚。
+
+\section{设定与假设阶梯}
+
+固定特征映射 $\phi:\bS\times\bA\to\R^{d}$，记线性函数类 $\bF:=\{f_{\theta}:\theta\in\R^{d}\}$，$f_{\theta}(s,a)=\theta^{\top}\phi(s,a)$。“线性特征”进入 RL 的方式有多种，以下四条构成一个由弱到强、算法上愈发有用的阶梯：
+
+\begin{itemize}
+\item[\textbf{(A)}] \textbf{不可知线性逼近（无可实现性）}：最弱视角，不假设任何相关值函数是线性的，只度量 $\bF$ 对目标（如 $Q^{\star}$ 或拟合值迭代的迭代序列）在某范数/数据分布下的最佳逼近误差——监督学习中“不可知学习”的类比。该视角及其分布偏移/可集中性问题推迟到拟合值迭代一章；但本章对更强假设的下界已表明：缺乏额外结构条件时，不可知视角同样面临指数样本复杂度。
+\item[\textbf{(B)}] \textbf{线性 $Q^{\star}$ 可实现性}：对每个 $h$ 存在 $\theta^{\star}_h$ 使 $Q^{\star}_h(s,a)=(\theta^{\star}_h)^{\top}\phi(s,a)$ 处处成立——可实现线性回归的最直接类比。诱人的直觉是这已足够 $\mathrm{poly}(d)$ 学习；本章将看到该直觉在强信息论意义下是\textbf{错的}。
+\item[\textbf{(C)}] \textbf{全策略线性可实现性}：不仅 $Q^{\star}$，而是\textbf{每个}策略 $\pi$ 的 $Q^{\pi}_h$ 都线性可实现。它远强于 (B)，且性质微妙：在生成模型（借助自适应的在策略滚出）与情景式设定下均允许多项式样本复杂度（见 3.5 节讨论）；\textbf{但}它仍不保证样本高效的\textbf{离线}策略评估——即使特征覆盖极强，任何估计器都可能需要指数多样本（3.4 节）。
+\item[\textbf{(D)}] \textbf{线性贝尔曼完备性（闭合性质）}：本章算法上最有用的假设——对线性函数施加贝尔曼最优算子仍得到（同一特征下的）线性函数。即对每个 $h$ 与每个 $\theta\in\R^{d}$，存在 $w\in\R^{d}$ 使
+\[
+(s,a)\;\mapsto\;r_h(s,a)+\E_{s'\sim P_h(\cdot\mid s,a)}\Big[\max_{a'}\theta^{\top}\phi(s',a')\Big]
+\]
+恰等于 $w^{\top}\phi(s,a)$；简写为 $f\in\bF\Rightarrow\bT_h f\in\bF$（式 3.1）。它把动态规划变成一列回归问题，是本章正面结果的基础。
+\end{itemize}
+
+\paragraph{各假设之间的关系。}贝尔曼完备性立即蕴含奖励关于 $\phi$ 线性（取 $\theta=0$），也蕴含线性 $Q^{\star}$ 可实现性（在 $\bF$ 内做反向归纳/值迭代）。(C) 与 (D) 一般\textbf{不可比}：(C) 断言全策略可实现但不施加最优算子下的闭合；(D) 施加闭合但并不先验断言每个 $Q^{\pi}$ 线性。此外，贝尔曼完备性应读作\textbf{对 MDP 本身}（经由转移核与奖励）的结构条件，而非仅仅 $Q^{\star}$ 的性质；满足它的具体模型类（如线性 MDP 与相关低复杂度转移模型）见第 7、8 章。
+
+\begin{kbox}
+\textbf{特征增广的非单调性（一个出人意料的细节）}\quad 贝尔曼完备性对特征映射\textbf{不单调}：给 $\phi$ 追加一个坐标（把 $d$ 维线性类扩成 $d+1$ 维）可能\textbf{破坏}原本成立的闭合性质 $f\in\bF\Rightarrow\bT_h f\in\bF$——因为完备性必须对类中\textbf{每个}线性函数成立，新特征引入的新函数，其贝尔曼回溯未必仍能被扩大后的线性类表示。相比之下，可实现性假设（线性 $Q^{\star}$ 或全策略可实现）是单调的：加特征只会让表示目标更容易。这一脆弱性再次说明：贝尔曼完备性是关于“MDP 与所选特征映射交互”的结构性假设，而非 $Q^{\star}$ 的单纯逼近性质。
+\end{kbox}
+
+\section{贝尔曼完备性下的正面结果}
+
+本节是线性特征的“肯定路径”：在正确的结构条件下，动态规划化归为一列（监督）回归，样本复杂度关于特征维数多项式。算法的表述在生成模型与离线两种设定下通用，区别只在各阶段数据集如何获得。
+
+\subsection{设定与数据模型}
+
+有限步数设定，阶段 $h\in[H]:=\{0,\dots,H-1\}$，奖励有界 $r_h(s,a)\in[0,1]$。给定特征映射 $\phi$（通常可缩放使 $\sup_{s,a}\|\phi(s,a)\|_2\le1$）与线性类 $\bF$。以\textbf{分阶段数据集}的形式统一表述：对每个 $h$，$D_h=\{(s_i,a_i,r_i,s'_i)\}_{i=1}^{n_h}$，其中 $s'_i\sim P_h(\cdot\mid s_i,a_i)$ 条件独立、$r_i=r_h(s_i,a_i)$。生成模型设定下由我们构造这些数据集；离线设定下数据集给定、另加显式覆盖条件。
+
+\subsection{算法：最小二乘值迭代（LSVI）}
+
+LSVI 执行反向动态规划，每步贝尔曼回溯用向特征类 $\bF$ 的最小二乘回归实现：
+\begin{kbox}
+\textbf{算法 1（LSVI）}\quad 输入数据集 $D_0,\dots,D_{H-1}$ 与特征映射 $\phi$；初始化 $\Vh_H\equiv0$。对 $h=H-1,\dots,0$：
+\[
+\thh_h\in\arg\min_{\theta\in\R^{d}}\sum_{(s,a,r,s')\in D_h}\Big(\theta^{\top}\phi(s,a)-r-\Vh_{h+1}(s')\Big)^{2};
+\qquad
+\Qh_h(s,a):=\thh_h^{\top}\phi(s,a),\quad \Vh_h(s):=\max_{a}\Qh_h(s,a).
+\]
+返回贪心策略 $\pih=\{\pih_h\}$，$\pih_h(s)\in\arg\max_a\Qh_h(s,a)$。若某阶段经验协方差奇异，可取最小范数解（或加小的岭正则）；在本章分析的设定（D-最优采样或显式覆盖）下设计矩阵良态，这一技术性问题无关紧要。
+\end{kbox}
+
+\subsection{主保证：生成模型下的 LSVI}
+
+证明用三个部件：(i) 几何采样引理（D-最优设计）；(ii) 普通最小二乘（OLS）的一致泛化界（原书附录定理 A.10）；(iii) 把小贝尔曼残差转成近似最优性的标准近似动态规划引理。
+
+\begin{kbox}
+\textbf{引理 3.1（D-最优设计）}\quad 设特征向量集合 $\Phi:=\{\phi(s,a)\}$ 有界且满维（否则限制到其张成空间）。存在支撑于至多 $d(d+1)/2$ 个状态--动作对的分布 $\rho$，令 $\Sigma:=\E_{(s,a)\sim\rho}[\phi\phi^{\top}]$，则 $\Sigma\succ0$ 且
+\[
+\sup_{(s,a)}\phi(s,a)^{\top}\Sigma^{-1}\phi(s,a)\;\le\;d.
+\]
+$\rho$ 可刻画为对数行列式目标 $\ln\det\E_{\nu}[\phi\phi^{\top}]$ 在 $\Delta(\bS\times\bA)$ 上的最大化者（Kiefer--Wolfowitz 定理，式 3.2）；等价地，椭球 $\{v:\|v\|^{2}_{\Sigma^{-1}}\le d\}$ 是包含 $\Phi$ 的唯一最小体积中心椭球（John 定理）。原书不给出这两条经典结果的证明（参见 3.5 节文献）。
+\end{kbox}
+
+\begin{kbox}
+\textbf{定理 3.2（贝尔曼完备性下的 LSVI：生成模型）}\quad 假设贝尔曼完备性与 $r_h\in[0,1]$，取 D-最优设计 $\rho$。固定 $\epsilon,\delta\in(0,1)$，令
+\[
+N:=\Big\lceil\frac{c\,H^{6}d^{2}\log(H/\delta)}{\epsilon^{2}}\Big\rceil.
+\]
+对每个 $h$ 与每个 $(s,a)\in\mathrm{supp}(\rho)$，向生成模型查询 $n_{s,a}=\lceil N\rho(s,a)\rceil$ 次构成 $D_h$。则以概率至少 $1-\delta$，LSVI 返回的贪心策略满足 $\E_{s\sim\mu}[V^{\star}_0(s)-V^{\pih}_0(s)]\le\epsilon$；总样本数至多
+\[
+\sum_{h}|D_h|\le H\Big(N+\tfrac{d(d+1)}{2}\Big)=O\Big(Hd^{2}+\frac{H^{7}d^{2}\log(H/\delta)}{\epsilon^{2}}\Big).
+\]
+\end{kbox}
+
+\subsection{定理 3.2 的证明}
+
+\textbf{第零步：残差到策略的转换。}对任意 $\{\Qh_h\}$（$\Qh_H\equiv0$）定义阶段贝尔曼残差 $\mathrm{Res}_h:=\|\Qh_h-\bT_h\Qh_{h+1}\|_{\infty}$。
+
+\begin{kbox}
+\textbf{引理 3.3（小残差 $\Rightarrow$ 好策略）}\quad 若 $\mathrm{Res}_h\le\eta$ 对所有 $h$ 成立，则：(1) $\|\Qh_h-Q^{\star}_h\|_{\infty}\le(H-h)\eta$；(2) 贪心策略 $\pih$ 满足 $V^{\star}_0(s)-V^{\pih}_0(s)\le2H^{2}\eta$（对所有 $s$）。
+思路：(1) 反向归纳——把误差拆为“残差项 $\le\eta$”加“$\bT_h$ 作用后的传递项”，利用 $\max$ 在 $\ell_{\infty}$ 下 1-Lipschitz 归纳。(2) 固定 $(h,s)$，比较 $Q^{\star}$ 的最优动作与 $\Qh_h$ 的贪心动作，得单步损失 $\le2(H-h)\eta$；沿 $\pih$ 的轨迹展开求和 $\sum_h 2(H-h)\eta\le2H^{2}\eta$。
+\end{kbox}
+
+\textbf{第一步：单阶段视为固定设计回归。}固定 $h$，条件在 $\Qh_{h+1}$（只依赖后续阶段数据）上。每个样本的协变量为 $x_i=\phi(s_i,a_i)$、响应为 $y_i=r_h(s_i,a_i)+\Vh_{h+1}(s'_i)$（可选择把 $\Vh_{h+1}$ 截断到 $[0,H]$ 加强有界性）。\textbf{贝尔曼完备性的用途正在此处}：存在 $\tilde\theta_h$ 使 $\tilde\theta_h^{\top}\phi(s,a)=(\bT_h\Qh_{h+1})(s,a)$ 对所有 $(s,a)$ 成立，于是 $y_i=\tilde\theta_h^{\top}x_i+\xi_i$，噪声 $\xi_i$ 条件零均值、独立、幅度 $O(H)$ 故 $O(H)$-次高斯——这是一个\textbf{良定义的可实现回归问题}。
+
+\textbf{第二步：D-最优采样给出杠杆控制。}定义归一化协方差 $\Lambda_h:=\frac{1}{N}\sum_{D_h}\phi\phi^{\top}$。由构造 $\sum_{D_h}\phi\phi^{\top}\succeq N\Sigma$，故 $\Lambda_h\succeq\Sigma$、$\Lambda_h^{-1}\preceq\Sigma^{-1}$，结合引理 3.1 得一致杠杆界 $\sup_{(s,a)}\phi^{\top}\Lambda_h^{-1}\phi\le d$。
+
+\textbf{第三步：OLS 一致泛化。}对该阶段回归应用固定设计 OLS 界（噪声尺度 $\sigma=O(H)$、失败概率 $\delta/H$），得 $\|\thh_h-\tilde\theta_h\|_{\Lambda_h}\le c_1 H\cdot\frac{\sqrt{d}+\sqrt{2\log(H/\delta)}}{\sqrt{N}}$。对任意 $(s,a)$ 用 Cauchy--Schwarz：
+\[
+\big|(\thh_h-\tilde\theta_h)^{\top}\phi(s,a)\big|\le\|\thh_h-\tilde\theta_h\|_{\Lambda_h}\cdot\sqrt{\phi^{\top}\Lambda_h^{-1}\phi}
+\;\le\;c_1H\cdot\frac{\sqrt{d}\big(\sqrt{d}+\sqrt{2\log(H/\delta)}\big)}{\sqrt{N}},
+\]
+即 $\|\Qh_h-\bT_h\Qh_{h+1}\|_{\infty}$ 有同样的界。对 $h$ 并联界后，按所选 $N$ 该界 $\le\epsilon/(2H^{2})$，套引理 3.3 即得结论；样本计数由 $|D_h|\le N+|\mathrm{supp}(\rho)|\le N+\frac{d(d+1)}{2}$ 求和得出。
+
+\section{贝尔曼完备性下的离线扩展}
+
+LSVI 的一个显著特点是\textbf{非自适应}：它只在一批固定的观测转移上运行，因此直接适用于离线设定。离线新增的关键要求是\textbf{覆盖}：数据集须相对特征类足够有信息量。
+
+\subsection{离线数据模型与覆盖条件}
+
+每阶段给定 $D_h=\{(s_i,a_i,r_i,s'_i)\}_{i=1}^{N}$（$s'_i$ 条件独立采样；结果也可推广到整个四元组 i.i.d.\ 的情形）。
+
+\begin{kbox}
+\textbf{假设 3.4（覆盖）}\quad 存在 $\kappa\ge1$，使每个阶段的经验协方差 $\widehat{\Sigma}_h:=\frac{1}{N}\sum_{D_h}\phi\phi^{\top}$ 满足 $\widehat{\Sigma}_h\succeq\frac{1}{\kappa}\Sigma$，其中 $\Sigma$ 为某 D-最优设计的协方差。它简洁地保证离线设计相对 $\Phi$ 的几何具有一致有界的杠杆分数：$\sup_{(s,a)}\phi^{\top}\widehat{\Sigma}_h^{-1}\phi\le\kappa\,\sup_{(s,a)}\phi^{\top}\Sigma^{-1}\phi\le\kappa d$。
+\end{kbox}
+
+\subsection{离线策略优化（LSVI）}
+
+\begin{kbox}
+\textbf{定理 3.5（离线 LSVI）}\quad 假设贝尔曼完备性、$r_h\in[0,1]$ 与覆盖（参数 $\kappa$）。若每阶段样本量 $N\ge\frac{c\,\kappa H^{6}d^{2}\log(H/\delta)}{\epsilon^{2}}$，则以概率至少 $1-\delta$，LSVI 返回的贪心策略满足 $\E_{s\sim\mu}[V^{\star}_0(s)-V^{\pih}_0(s)]\le\epsilon$。
+证明与定理 3.2 相同，唯一区别是杠杆控制来自覆盖而非 D-最优采样：$\Lambda_h=\widehat{\Sigma}_h\succeq\Sigma/\kappa$ 给出 $\sup\phi^{\top}\Lambda_h^{-1}\phi\le\kappa d$，其余照搬。
+\end{kbox}
+
+\subsection{离线策略评估（LSPE）}
+
+评估给定（为简便设确定性的）策略 $\pi=\{\pi_h\}$ 的值。LSPE 与 LSVI 结构相同，只把最优回溯换成 $\pi$-回溯：迭代中用 $\Vh^{\pi}_{h+1}(s')=\thh_{h+1}^{\top}\phi(s',\pi_{h+1}(s'))$ 作回归目标，最终输出 $\Vh^{\pi}_h(s)=\thh_h^{\top}\phi(s,\pi_h(s))$。评估只需在\textbf{策略贝尔曼算子} $(\bT^{\pi}_h f)(s,a):=r_h(s,a)+\E_{s'}[f(s',\pi_{h+1}(s'))]$ 下闭合：
+
+\begin{kbox}
+\textbf{定义 3.6（对 $\pi$ 的策略完备性）}\quad $\phi$ 对 $\pi$ 满足策略完备性，若对每个 $h$ 与每个 $\theta$，函数 $(s,a)\mapsto r_h(s,a)+\E_{s'}[\theta^{\top}\phi(s',\pi_{h+1}(s'))]$ 恰为某 $w^{\top}\phi(s,a)$；即 $f\in\bF\Rightarrow\bT^{\pi}_h f\in\bF$。
+
+\medskip
+\textbf{引理 3.7（小 $\pi$-残差 $\Rightarrow$ 精确评估）}\quad 若各阶段 $\pi$-残差 $\mathrm{Res}^{\pi}_h:=\sup_{(s,a)}|\Qh_h(s,a)-(\bT^{\pi}_h\Vh^{\pi}_{h+1})(s,a)|\le\eta$，则对所有 $s$：$|V^{\pi}_0(s)-\Vh^{\pi}_0(s)|\le H\eta$。证明同引理 3.3(1) 的反向归纳，但 $\max$ 换成跟随 $\pi$，故没有额外的贪心失配项。
+
+\medskip
+\textbf{定理 3.8（离线 LSPE）}\quad 假设 $r_h\in[0,1]$、覆盖（参数 $\kappa$）与对 $\pi$ 的策略完备性。若 $N\ge\frac{c\,\kappa H^{4}d^{2}\log(H/\delta)}{\epsilon^{2}}$，则以概率至少 $1-\delta$，$\sup_{s}|V^{\pi}_0(s)-\Vh^{\pi}_0(s)|\le\epsilon$。
+证明思路：由策略完备性，每阶段是固定设计线性回归（$O(H)$-次高斯噪声）；覆盖给出杠杆界 $\kappa d$；OLS 界加并联界得一致残差 $\lesssim Hd\sqrt{\kappa\log(H/\delta)/N}$，取 $N$ 使其 $\le\epsilon/H$，套引理 3.7。
+\end{kbox}
+
+\paragraph{步数依赖的解读。}离线 LSVI 的 $H^{6}$ 改进为 LSPE 的 $H^{4}$，原因是评估只需固定策略下的值精度（引理 3.7 付出一个 $H$），而不需贪心策略的性能界（引理 3.3 额外再付一个 $H$）。原书未对 $H$ 依赖做优化。
+
+\section{较弱线性概念下的负面结果}
+
+正面结果依赖闭合条件把回归目标锁在假设类内。本节用两个互补的不可能性结果说明较弱“线性”条件为何具有误导性：其一，即便 $Q^{\star}$ 在已知特征下线性（假设 B），生成模型下也不保证 $\mathrm{poly}(d,H)$；其二，在更强的全策略可实现性（假设 C）加最良态特征协方差下，离线策略评估仍可指数难——后者的构造尤为透彻地展示了“覆盖极好时误差/方差仍随步数指数复合”的具体机制。
+
+\subsection{线性 $Q^{\star}$ 可实现下的信息论下界}
+
+\begin{kbox}
+\textbf{假设 3.9（线性 $Q^{\star}$ 可实现）}\quad 对每个 $h$ 存在 $\theta^{\star}_h$ 使 $Q^{\star}_h(s,a)=(\theta^{\star}_h)^{\top}\phi(s,a)$ 对所有 $(s,a)$ 成立。
+
+\medskip
+\textbf{定理 3.10（线性 $Q^{\star}$ 不够，即便有生成模型）}\quad 考虑任何可访问生成模型、以特征映射 $\phi$ 为输入的算法 $A$。存在满足假设 3.9 的有限步数 MDP 与特征映射，其动作数仅 $|\bA|=\lceil c_1\min\{d^{1/4},H^{1/2}\}\rceil$，使得：若 $A$ 以概率至少 $0.1$ 输出满足 $\E_{s_0\sim\mu}[V^{\pi}_0(s_0)]\ge\E_{s_0\sim\mu}[V^{\star}_0(s_0)]-0.05$ 的策略，则 $A$ 至少需要 $\min\{2^{c_2 d},2^{c_2 H}\}$ 个生成模型样本（$c_1,c_2>0$ 为绝对常数）。
+\end{kbox}
+
+即线性 $Q^{\star}$ 可实现性本身不能阻止指数样本复杂度。这类下界必然依赖关于 $d$ 或 $H$ 指数大的状态空间（否则可退回表格型算法获得 $\mathrm{poly}(|\bS||\bA|)$）。原书附录 B 给出一个较弱版本的完整证明（构造更简单但动作数为 $\exp(d)$；即便如此构造也相当复杂），正文不证明定理 3.10。
+
+\subsection{全策略线性可实现下的离线不可能性}
+
+\textbf{离线数据模型}：学习者不与 MDP 交互；每阶段收到 $n$ 个 i.i.d.\ 转移样本 $(s,a,r,s')$，其中 $(s,a)\sim\mu_h$（未知数据分布）。\textbf{目标}：给定目标策略 $\pi$ 与 $\phi$，用尽量少的样本估计 $V^{\pi}_0(s_0)$。
+
+\begin{kbox}
+\textbf{假设 3.11（全策略线性可实现）}\quad 对\textbf{每个}策略 $\pi$，存在 $\theta^{\pi}_0,\dots,\theta^{\pi}_{H-1}$ 使 $Q^{\pi}_h(s,a)=(\theta^{\pi}_h)^{\top}\phi(s,a)$ 对所有 $h,(s,a)$ 成立——远强于单个目标策略的可实现性。
+
+\medskip
+\textbf{假设 3.12（覆盖：最良态设计）}\quad $\|\phi(s,a)\|_2\le1$，且每阶段数据分布满足 $\E_{(s,a)\sim\mu_h}[\phi\phi^{\top}]=\frac{1}{d}I$——在 $\|\phi\|_2\le1$ 约束下条件数最好的协方差。$H=1$ 时假设 3.11 与 3.12 退化为经典线性回归。
+
+\medskip
+\textbf{定理 3.13（离线策略评估可以指数难）}\quad 在假设 3.12 下，对任何以 $(\pi,\phi)$ 与离线数据为输入、输出 $V^{\pi}_0(s_0)$ 估计的算法，存在满足假设 3.11 的有限步数 MDP，使得对\textbf{每个}策略 $\pi$，要以概率至少 $0.9$ 达到常数加性精度都需要 $\Omega\big((d/2)^{H}\big)$ 个样本。
+\end{kbox}
+
+\paragraph{对离线控制的推论。}加一个新初始状态 $s_{\mathrm{new}}$：动作 $a_1$ 得奖励 $0.5$ 并终止，动作 $a_2$ 进入定理 3.13 的困难实例。任何次优性不超过 $0.5$ 的算法必须分辨进入困难实例是否优于 $a_1$，从而继承同样的指数下界。另外，定理 3.13 是极小极大下界：任何无偏估计器（若存在）的方差必随 $H$ 指数增长，故 LSPE（以及 LSVI）在假设 3.12 的强覆盖下依然继承这一病态。
+
+\paragraph{困难实例的构造（定理 3.13）。}核心思想：离线数据对\textbf{观测到的特征方向}覆盖近乎完美，但策略的值取决于\textbf{数据从未覆盖的“聚合器”状态}；线性结构迫使聚合器状态处的值成为只能从最后一层估计的量的\textbf{放大}组合，导致对步数的指数依赖。构造要点如下（取 $d=2m$、$\bA=\{a_1,a_2\}$、参数 $r_{\infty}\in\{0,m^{-H/2}\}$，记 $\alpha_h:=r_{\infty}m^{(H-h)/2}$）：
+\begin{itemize}
+\item \textbf{状态与转移}：每层 $\bS_h=\{s^{1}_h,\dots,s^{m}_h\}\cup\{g_h\}$，初始状态 $s_0=g_0$。转移确定：$a_1$ 从任何状态跳入聚合器链（$\to g_{h+1}$）；$a_2$ 在观测链上保持指标（$s^{i}_h\to s^{i}_{h+1}$），$g_h$ 上两动作都 $\to g_{h+1}$。
+\item \textbf{奖励}：观测状态 $s^{i}_h$ 在 $h\le H-2$ 层奖励为 0；最后一层 $r_{H-1}(s^{i}_{H-1},\cdot)\in\{\pm1\}$ 随机、均值 $r_{\infty}$。聚合器 $g_h$ 在 $h\le H-2$ 层奖励 $\alpha_h-\alpha_{h+1}$（确定），最后一层 $r_{H-1}(g_{H-1},\cdot)=\alpha_{H-1}=r_{\infty}\sqrt{m}$（确定）。
+\item \textbf{特征}：取 $\R^{2m}$ 的标准正交基，$\phi(s^{i}_h,a_1)=e_i$、$\phi(s^{i}_h,a_2)=e_{m+i}$、$\phi(g_h,\cdot)=\frac{1}{\sqrt{m}}\sum_{i=1}^{m}e_i$；满足 $\|\phi\|_2\le1$。
+\item \textbf{数据分布}：$\mu_h$ 为 $\{(s^{i}_h,a_1),(s^{i}_h,a_2):i\in[m]\}$ 上的均匀分布——聚合器\textbf{从不}出现在数据支撑中，但直接计算给出 $\E_{\mu_h}[\phi\phi^{\top}]=\frac{1}{2m}I=\frac{1}{d}I$，假设 3.12 成立。
+\end{itemize}
+
+\begin{kbox}
+\textbf{引理 3.14（构造满足假设 3.11）}\quad 对每个策略 $\pi$ 与每层 $h$ 均存在线性表示。验证思路：聚合器链上动作无关，反向归纳得 $V^{\pi}_h(g_h)=\alpha_h$（每层加 $\alpha_h-\alpha_{h+1}$ 望远镜求和）；观测状态上 $Q^{\pi}_h(s^{i}_h,a_1)=\alpha_{h+1}$、$Q^{\pi}_h(s^{i}_h,a_2)=V^{\pi}_{h+1}(s^{i}_{h+1})$（依赖 $\pi$ 但可逐坐标直接编码）。取 $\theta^{\pi}_h=\sum_i\alpha_{h+1}e_i+\sum_i Q^{\pi}_h(s^{i}_h,a_2)e_{m+i}$，逐项验证与 $\phi$ 的内积正确；关键的一步是聚合器方向：$\langle\theta^{\pi}_h,\phi(g_h,\cdot)\rangle=\alpha_{h+1}\sqrt{m}=\alpha_h$——\textbf{线性结构自动把观测方向的系数放大 $\sqrt{m}$ 倍传给聚合器}，逐层复合即得 $m^{H/2}$ 的放大。最后一层取 $\theta^{\pi}_{H-1}=\sum_{j=1}^{2m}r_{\infty}e_j$ 即可。
+\end{kbox}
+
+\textbf{定理 3.13 证明思路（信息论论证）}：归约为两点假设检验。本构造中初始值与 $\pi$ 无关：$V^{\pi}_0(g_0)=\alpha_0=r_{\infty}m^{H/2}$。比较 $r^{(0)}_{\infty}=0$ 与 $r^{(1)}_{\infty}=m^{-H/2}$ 两个实例：转移、特征、数据分布全同，但初始值分别为 $0$ 与 $1$。因此任何以概率 $0.9$ 达到 $1/2$ 精度的估计都必须分辨两实例。而两实例的离线数据中，$h\le H-2$ 层支撑上奖励恒为 0、完全相同；关于 $r_{\infty}$ 的\textbf{全部}信息只来自最后一层观测状态的 $\{\pm1\}$ 奖励，其均值差仅 $\Delta=m^{-H/2}$。单样本 KL 散度 $\le2\Delta^{2}$，独立样本相加后由 Le Cam 两点法：可靠检验需 $n\Delta^{2}=\Omega(1)$，即 $n=\Omega(m^{H})=\Omega((d/2)^{H})$。
+
+\section{文献注记与延伸阅读（要点）}
+
+贝尔曼完备性背后的闭合思想在近似动态规划与批式 RL 的误差传播早期工作中已出现（如 Munos 2005）；情景式在线 RL 中，Zanette 等 (2020) 在线性贝尔曼完备性下给出统计高效算法，Jin 等 (2021) 推广到一般函数逼近的贝尔曼完备性。D-最优设计的几何观点可追溯到 John (1948) 的最小体积椭球定理；D-最优（对数行列式）与 G-最优（最大方差）表述的等价性属于 Kiefer 与 Wolfowitz (1960)；现代易读的证明与更多背景见 Lattimore 与 Szepesv\'ari (2020)。“合适结构假设下 RL 可化归为一列监督学习问题”的主题至少可追溯到 Kearns 等 (2000) 的“轨迹树”方法（下一章结合重要性采样考察）。动态规划的线性方法历史悠久，至少可追溯到 Shannon (1959)、Bellman 与 Dreyfus (1959)；线性 $Q^{\star}$ 可实现性假设的现代表述见 Wen 与 Van Roy (2017)，并在 Du 等 (2019) 中被凸显为核心可学习性问题。离线（策略评估）设定下强线性可实现性的指数下界属于 Wang 等 (2020a)、Zanette (2021)（定理 3.13 为其变体）；生成模型下线性 $Q^{\star}$ 可实现性的突破性不可能结果属于 Weisz 等 (2021a)，后续工作 (2021b) 把下界推广到动作数仅为 $(d,H)$ 多项式的情形（定理 3.10 引用的即此形式）。
+
+\paragraph{关于假设 (C) 与生成模型/在线设定。}全策略可实现性下的指数下界是\textbf{离线}现象：固定数据集会系统性错过驱动 $V^{\pi}$ 的状态--动作对，迫使经贝尔曼回溯反复外推、让估计误差跨阶段放大。有生成模型时该障碍消失——学习者可针对当前候选策略采集新样本，得到相关贝尔曼目标的无偏估计（Du 等 2019）。在线情景式设定下 (C) 也有多项式样本 PAC 保证：Weisz 等 (2023) 证明线性 $Q^{\pi}$ 可实现的 MDP 以 $\mathrm{poly}(d,H,1/\epsilon)$ 样本可 PAC 学习；Mhammedi (2024) 在更多限制下给出兼具计算效率的相关保证。因此模型 (C) 十分微妙：朴素的最小二乘动态规划在离线会失败，但模型本身仍可学习。此外 Wang 等 (2021) 研究线性 $Q^{\star}$ 可实现加常数次优性间隔的在线情景式设定，主结果是负面的——即便有常数间隔，仅靠情景式交互仍有 $\exp(\Omega(\min\{d,H\}))$ 下界；这与生成模型形成鲜明对照：生成模型下可用反向归纳式的淘汰论证逐阶段识别最优动作（每个次优动作与最优相隔常数间隔，只需多项式次查询），然后沿真实最优延续把 $Q^{\star}$ 的无偏估计反向传播——这正是情景式数据不可靠支持的那种定向识别。
+
+\vspace{1.2em}
+\begin{center}\rule{0.6\textwidth}{0.4pt}\end{center}
+{\small 说明：本文件为原书第三章的中文\textbf{学习摘要}，由 Claude 依据上传的原书 PDF 整理，用概述性语言重述内容，并非原文的逐句翻译。原书为受版权保护的工作草稿（作者：Alekh Agarwal, Kiant\'e Brantley, Nan Jiang, Sham M. Kakade, Wen Sun），完整细节、全部证明与练习请参阅原书。}
+
+\end{document}

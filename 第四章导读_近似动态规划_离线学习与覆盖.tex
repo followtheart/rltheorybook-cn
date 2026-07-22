@@ -1,0 +1,142 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\begin{document}
+\input{第四章导读_近似动态规划_离线学习与覆盖_设置.tex}
+\maketitle
+\vspace{-2.5em}
+
+\begin{kbox}
+本章研究与第三章互补的机制。第三章借助结构性的闭合假设（贝尔曼完备性/线性 MDP 结构）在大规模 MDP 中获得强的最坏情形样本复杂度保证——闭合使估计误差可以干净地传播，且不依赖状态空间规模。本章转向更经典的路径：以监督回归为子程序的\textbf{近似动态规划}，即反复向贝尔曼目标回归、再对所得近似贪心行动的“拟合式”方法。这类算法的吸引力在于\textbf{模块化}——把 RL 化为一列标准预测问题——且函数类的选择高度灵活。本章在折扣 MDP 框架下研究此问题，同样追求不依赖状态与动作空间规模的保证。但灵活性有代价：离线设定下学习者不控制数据收集，只能使用来自某行为分布的固定数据集，此时若无额外假设，纯最坏情形保证不可能成立——数据分布必须\textbf{覆盖}对规划重要的状态--动作对；而且即便覆盖良好，函数类也未必在贝尔曼更新下闭合，会留下不可消除的逼近项。本章的主信息：在两个显式条件——\textbf{分布覆盖（可集中性）}与\textbf{贝尔曼逼近（内在贝尔曼误差）}——下，拟合 Q 迭代（FQI）可以被分析为“每步带回归误差、误差经由可集中性沿 MDP 动力学传播”的稳定近似值迭代过程。
+\end{kbox}
+
+\section{离线 RL 中的拟合 Q 迭代（FQI）}
+
+设定：无限步数折扣 MDP $M=(\bS,\bA,P,r,\gamma,\mu)$，$\gamma\in(0,1)$，$r(s,a)\in[0,1]$，记 $\Vmax:=\frac{1}{1-\gamma}$。贝尔曼最优算子 $(\bT f)(s,a)=r(s,a)+\gamma\E_{s'\sim P(\cdot\mid s,a)}[\max_{a'}f(s',a')]$，其唯一不动点为 $Q^{\star}$；记 $V^{\star}:=\E_{s_0\sim\mu}[V^{\star}(s_0)]$、$V^{\pi}:=\E_{s_0\sim\mu}[V^{\pi}(s_0)]$。
+
+\paragraph{离线采样模型。}给定固定分布 $\nu\in\Delta(\bS\times\bA)$ 与 i.i.d.\ 数据集
+\[
+D=\{(s_i,a_i,r_i,s'_i)\}_{i=1}^{n},\qquad (s_i,a_i)\sim\nu,\quad r_i=r(s_i,a_i),\quad s'_i\sim P(\cdot\mid s_i,a_i),
+\]
+学习者只能用 $D$ 输出策略 $\pih$。对分布 $\rho$ 记 $\|f\|_{2,\rho}^{2}:=\E_{(s,a)\sim\rho}[f(s,a)^{2}]$。
+
+\subsection{两个显式条件：覆盖与贝尔曼逼近}
+
+\begin{kbox}
+\textbf{假设 4.1（可集中性 / 覆盖）}\quad 存在常数 $C\ge1$，使对\textbf{每个}（可非平稳的）策略 $\pi$：
+\[
+\sup_{s,a}\frac{d^{\pi}_{\mu}(s,a)}{\nu(s,a)}\;\le\;C,
+\]
+其中 $d^{\pi}_{\mu}$ 是 $\pi$ 的折扣状态--动作占用测度（从 $s_0\sim\mu$ 出发跟随 $\pi$、按几何权重 $(1-\gamma)\gamma^{t}$ 采样时刻所得的分布）；约定当 $\nu(s,a)=0$ 而 $d^{\pi}_{\mu}(s,a)>0$ 时比值为 $+\infty$。
+\end{kbox}
+
+该假设保证在 $\nu$ 下度量的平均误差可以控制在性能比较中出现的访问分布下的同类误差。直观地说：如果数据从未访问某个被评估策略可能访问的区域，任何离线方法都无法可靠地对该区域进行推理。
+
+\begin{kbox}
+\textbf{假设 4.2（$\nu$ 下的内在贝尔曼误差）}\quad 固定有界函数类 $\bF\subseteq\{f:\bS\times\bA\to[0,\Vmax]\}$，定义
+\[
+\epsilon_{\mathrm{approx},\nu}:=\max_{f\in\bF}\;\min_{f'\in\bF}\;\|f'-\bT f\|^{2}_{2,\nu}.
+\]
+拟合式方法的回归目标是先前迭代 $f\in\bF$ 的贝尔曼更新 $\bT f$；若 $\bF$ 在 $\bT$ 下不闭合，就存在不可消除的逼近误差，用上式量化。当 $\epsilon_{\mathrm{approx},\nu}=0$ 时称类在 $\nu$ 下（平均意义）贝尔曼完备；否则该项将加性地出现在最终次优性界中。
+\end{kbox}
+
+\subsection{FQI 算法}
+
+FQI 从任意 $f_0\in\bF$ 出发，反复向由上一迭代计算的贝尔曼目标回归，$t=1,\dots,K$：
+\[
+f_t\in\arg\min_{f\in\bF}\sum_{i=1}^{n}\Big(f(s_i,a_i)-\big[r_i+\gamma\max_{a'}f_{t-1}(s'_i,a')\big]\Big)^{2}\quad(\text{式 4.1}),
+\]
+$K$ 轮后输出贪心策略 $\pi^{K}(s)\in\arg\max_{a}f_K(s,a)$。
+
+\textbf{解读}：每轮回归有良定义的条件期望目标——$\E[r+\gamma\max_{a'}f_{t-1}(s',a')\mid s,a]=(\bT f_{t-1})(s,a)$；且由 $r\in[0,1]$、$f_{t-1}\in[0,\Vmax]$，目标与响应都落在 $[0,\Vmax]$。因此若回归步在 $\|\cdot\|_{2,\nu}$ 意义下把 $f_t$ 拉近 $\bT f_{t-1}$，且 $\nu$ 的覆盖使 $\|\cdot\|_{2,\nu}$ 能控制相关访问分布下的误差，则迭代序列的行为就像一个近似值迭代过程。
+
+\subsection{主保证：得到什么、付出什么}
+
+\begin{kbox}
+\textbf{定理 4.3（FQI 的性能保证）}\quad 固定 $K\in\mathbb{N}_{+}$。在假设 4.1、4.2 下，对有限函数类 $\bF$，FQI 以概率至少 $1-\delta$ 满足
+\[
+V^{\star}-V^{\pi^{K}}\;\le\;\frac{2\sqrt{C}}{(1-\gamma)^{2}}\left(\sqrt{\frac{20\Vmax^{2}\ln\!\big(2|\bF|^{2}K/\delta\big)}{n}}+\sqrt{3\,\epsilon_{\mathrm{approx},\nu}}\right)+\frac{2\gamma^{K}\Vmax}{1-\gamma}.
+\]
+\end{kbox}
+
+三项各有含义：\textbf{统计项}按 $n^{-1/2}$ 缩放；\textbf{逼近项}由 $\epsilon_{\mathrm{approx},\nu}$ 支配——即使数据无限，缺乏（平均意义）贝尔曼闭合也会造成误差下限；\textbf{有限迭代项}随 $K$ 几何衰减、纯属算法性。对 $C$ 的依赖是显式的\textbf{覆盖代价}：$\nu$ 下的回归误差必须迁移到贪心策略诱导的访问分布上。
+
+\subsection{定理 4.3 的证明}
+
+证明组合两个部件：残差传播界与每步拟合的一致回归界。
+
+\begin{kbox}
+\textbf{引理 4.4（贝尔曼残差 $\Rightarrow$ 性能损失）}\quad 若对所有 $t=0,\dots,K-1$ 有 $\|f_{t+1}-\bT f_t\|_{2,\nu}\le\varepsilon$，令 $\pi^{t}$ 为 $f_t$ 的贪心策略，则对每个 $k\le K$：
+\[
+V^{\star}-V^{\pi^{k}}\;\le\;\frac{2\sqrt{C}\,\varepsilon}{(1-\gamma)^{2}}+\frac{2\gamma^{k}\Vmax}{1-\gamma}.
+\]
+思路：标准的近似值迭代传播界（Munos 2005、Antos 等 2008 一脉）给出
+\[
+V^{\star}-V^{\pi^{k}}\le\frac{2}{1-\gamma}\sum_{t=0}^{k-1}\gamma^{k-1-t}\,\|f_{t+1}-\bT f_t\|_{1,d^{\pi^{t}}_{\mu}}+\frac{2\gamma^{k}\Vmax}{1-\gamma};
+\]
+再用假设 4.1 与 Cauchy--Schwarz 把各访问分布下的 $\ell_1$ 误差换到 $\nu$ 下：$\|\cdot\|_{1,d^{\pi^t}_{\mu}}\le\|\cdot\|_{2,d^{\pi^t}_{\mu}}\le\sqrt{C}\,\|\cdot\|_{2,\nu}\le\sqrt{C}\varepsilon$；最后 $\sum_{t}\gamma^{k-1-t}\le(1-\gamma)^{-1}$。
+
+\medskip
+\textbf{引理 4.5（一致回归/贝尔曼误差界）}\quad 以概率至少 $1-\delta$，对所有 $t=0,\dots,K-1$：
+\[
+\|f_{t+1}-\bT f_t\|^{2}_{2,\nu}\;\le\;\frac{20\Vmax^{2}\ln\!\big(2|\bF|^{2}K/\delta\big)}{n}+3\,\epsilon_{\mathrm{approx},\nu}.
+\]
+思路：固定 $g\in\bF$，以 $y_i=r_i+\gamma\max_{a'}g(s'_i,a')$ 为回归目标，则 $\E[y_i\mid s_i,a_i]=(\bT g)(s_i,a_i)$，响应与目标均落在 $[0,\Vmax]$；由假设 4.2，$\min_{f}\|f-\bT g\|^{2}_{2,\nu}\le\epsilon_{\mathrm{approx},\nu}$。套用有限类上带逼近误差的 ERM 泛化界（原书附录引理 A.11，取 $B=\Vmax$），再对 $g\in\bF$ 与轮次 $t$ 做并联界（把 $\delta$ 换成 $\delta/(|\bF|K)$）。由构造 $f_{t+1}$ 恰是以 $f_t$ 为目标的 ERM，故结论覆盖全部迭代。
+\end{kbox}
+
+\textbf{定理 4.3 的组装}：由引理 4.5 取 $\varepsilon=\sqrt{20\Vmax^{2}\ln(2|\bF|^{2}K/\delta)/n}+\sqrt{3\epsilon_{\mathrm{approx},\nu}}$，代入引理 4.4（$k=K$）即得定理的表达式。
+
+\subsection{没有覆盖会发生什么：一个最小的不可能例子}
+
+假设 4.1 并非分析的技术产物：若数据分布 $\nu$ 与相关策略的占用测度之间没有某种重叠，离线 RL 在信息论上不可能。最简单的障碍是\textbf{支撑失配}：若 $\nu$ 给某个最优（甚至只是有竞争力的）策略可能访问的 $(s,a)$ 零概率，数据集就不含关于那里会发生什么的任何信息。
+
+\begin{kbox}
+\textbf{命题 4.6（无覆盖 $\Rightarrow$ 离线 RL 不可能）}\quad 存在离线数据分布 $\nu$ 与两个折扣 MDP $M_{+},M_{-}$：(1) 二者在 $\nu$ 下诱导\textbf{完全相同}的数据集分布（故任何离线算法无法区分它们）；(2) 但其最优策略与最优值差异显著。于是对任何（可随机化的）离线算法 $A$：
+\[
+\max\Big\{\E_{D\sim M_{+}}\big[V^{\star}-V^{\pih}\big],\;\E_{D\sim M_{-}}\big[V^{\star}-V^{\pih}\big]\Big\}\;\ge\;\frac{1}{4}\Vmax.
+\]
+\end{kbox}
+
+\textbf{构造与论证思路}：单状态 MDP，$\bS=\{s\}$、$\bA=\{a_0,a_1\}$、确定性自环转移；$\nu$ 把全部质量放在 $(s,a_0)$ 上（$\nu(s,a_1)=0$），故数据集只含 $(s,a_0)$ 的样本。两个 MDP 只改奖励：$M_{+}$ 中 $r(s,a_0)=\frac12$、$r(s,a_1)=1$；$M_{-}$ 中 $r(s,a_0)=\frac12$、$r(s,a_1)=0$。数据里只观测到 $(s,a_0)$ 的奖励，在两个 MDP 中恒为 $\frac12$，故 $D$ 的分布全同、算法输出分布全同——它无法可靠地在 $a_0$ 与 $a_1$ 之间选择。但在 $M_{+}$ 中选 $a_0$ 次优 $\Vmax/2$，在 $M_{-}$ 中选 $a_1$ 次优 $\Vmax/2$；任何（含随机化的）决策规则至少在其中一个 MDP 上蒙受期望次优性 $\ge\Vmax/4$（极小极大选择是五五随机，两边各 $\Vmax/4$）。
+
+\textbf{与可集中性的联系}：此例中恒选 $a_1$ 的策略有 $d^{\pi}_{\mu}(s,a_1)=1$ 而 $\nu(s,a_1)=0$，密度比为无穷——这恰是假设 4.1 排除的失败模式：只要某策略可能把质量放在 $(s,a)$，数据分布也必须在那里放质量（且密度比有界）。
+
+\section{选读：不可知策略搜索与步数壁垒}
+
+前面聚焦带可集中性的折扣离线学习；本节切换到有限步数视角说明一个互补事实：\textbf{没有额外结构时，仅仅“从策略类中挑出近似最好的策略”这一最基本目标就可能需要随步数指数增长的样本量}——这一“步数壁垒”正是离线 RL 中覆盖恶化时所发生情形的有限步数类比。
+
+设步数 $H$、初始分布 $\mu$、有限动作集 $\bA$、有限确定性策略类 $\Pi$，不可知目标是 $\max_{\pi\in\Pi}V^{\pi}_0(\mu)$（不假设可实现性或贝尔曼闭合）。
+
+\paragraph{重要性采样：无偏但方差 $|\bA|^{H}$。}用每步均匀随机的行为策略收集 $N$ 条轨迹。对确定性 $\pi$，标准重要性采样（IS）估计为
+\[
+\widehat{V}^{\pi}_0(\mu):=\frac{1}{N}\sum_{n=1}^{N}w(\tau^{(n)};\pi)\sum_{t=0}^{H-1}r^{(n)}_{t},
+\qquad
+w(\tau;\pi)=|\bA|^{H}\,\mathbf{1}\big(\pi(s_t)=a_t\ \forall t\big),
+\]
+它无偏；但权重仅当行为轨迹恰好整段匹配 $\pi$ 的 $H$ 步动作序列时非零——概率只有 $|\bA|^{-H}$，故估计方差按 $|\bA|^{H}$（至 $H$ 的多项式因子）缩放。简单并联界给出代表性结论：以概率至少 $1-\delta$，对所有 $\pi\in\Pi$ 同时有
+\[
+\big|\widehat{V}^{\pi}_0(\mu)-V^{\pi}_0(\mu)\big|\;\lesssim\;H\,|\bA|^{H}\sqrt{\frac{\log(|\Pi|/\delta)}{N}},
+\]
+即最坏情形下从共享数据中选出近似最优策略需要关于 $H$ 指数的 $N$。
+
+\paragraph{匹配下界（大海捞针）。}指数依赖不是 IS 的产物：存在步数 $H$ 的 MDP 族（如平衡的 $|\bA|$ 叉树、只有一个叶子有奖励），任何算法——\textbf{即使有生成模型}——要以非平凡概率获得常数加性最优性保证，都必须用 $\Omega(|\bA|^{H})$ 个样本。直观上，除非算法采样到有奖励的路径，它得不到任何关于奖励位置的信息。
+
+两方面合起来说明：离线 RL 分析为何必须假设某种重叠/覆盖——没有它，推理候选策略所需的有效重要性权重可以指数大，正对应不可知步数-$H$ 问题中的 $|\bA|^{H}$ 壁垒。
+
+\section{文献注记与延伸阅读（要点）}
+
+可集中性（经占用测度密度比刻画覆盖）由 Munos (2003, 2005) 引入，用于在相关可集中性系数有界的假设下得到近似动态规划的精确平均情形逼近界；该脉络也支撑基于样本的拟合方法并给出显式的有限样本界（前提是数据收集策略提供足够覆盖），如 Munos (2005)、Szepesv\'ari 与 Munos (2005)、Antos 等 (2008)、Lazaric 等 (2016)；关于可集中性类量及其在离线 RL 中作用的进一步讨论见 Chen 与 Jiang (2019)。“通过跨策略复用数据把 RL 归约为监督学习”的思想在 Kearns 等 (2000) 中已发展——该工作基于“轨迹树”视角分析相关的评估/选择方案，并把可学习性与策略类的容量度量（含 VC 型维数）显式联系起来；本章 4.2 节的不可知学习讨论是这一主题的精简版，用重要性采样使 $H$ 指数壁垒一目了然。“避免对状态空间规模的显式依赖、代价是对步数的指数依赖”这一基本样本复杂度权衡在 Kakade (2003) 中有进一步探讨。
+
+\vspace{1.2em}
+\begin{center}\rule{0.6\textwidth}{0.4pt}\end{center}
+{\small 说明：本文件为原书第四章的中文\textbf{学习摘要}，由 Claude 依据上传的原书 PDF 整理，用概述性语言重述内容，并非原文的逐句翻译。原书为受版权保护的工作草稿（作者：Alekh Agarwal, Kiant\'e Brantley, Nan Jiang, Sham M. Kakade, Wen Sun），完整细节、全部证明与练习请参阅原书。}
+
+\end{document}

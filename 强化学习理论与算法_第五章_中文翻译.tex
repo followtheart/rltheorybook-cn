@@ -1,0 +1,604 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.35cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{bookmark}
+\begin{document}
+\input{强化学习理论与算法_第五章_中文翻译_设置.tex}
+\maketitle
+\thispagestyle{empty}
+\begin{center}
+\begin{minipage}{0.86\textwidth}\small
+\textbf{译注：}本稿对应原书第五章（源 PDF 第 75--84 页，书内页码 63--72）。公式、定理、引理、命题与算法编号均依原文保留；术语采用强化学习与在线学习领域常见译法。
+\end{minipage}
+\end{center}
+\clearpage
+\setcounter{section}{4}
+
+\section{多臂老虎机与线性老虎机}
+
+当 $\gamma=0$（等价地，在有限时域设定中 $H=1$）时，在未知 MDP 中的学习就退化为多臂老虎机问题。本章介绍的基本算法与证明技巧本身就十分重要；在后续章节中，我们还会扩展这些思想，以处理更一般强化学习问题中的探索--利用权衡。
+
+本章始终假设奖励是随机的。在线性老虎机情形中，我们尤其关注可选决策数量很大（甚至不可数无穷）的设定。
+
+\subsection{\texorpdfstring{$K$}{K} 臂老虎机问题}
+
+共有 $K$ 个动作（称为“臂”）。拉动臂 $a\in[K]$ 会产生随机奖励 $r_a\in[-1,1]$，其分布为未知分布 $R(a)\in\Delta([-1,1])$，均值为
+\[
+  \mu_a:=\E_{r_a\sim R(a)}[r_a]\in[-1,1].
+\]
+交互持续 $T$ 轮，轮次记为 $t=0,1,\ldots,T-1$。在第 $t$ 轮，学习者选择臂 $I_t\in[K]$，并观察奖励
+\[
+  r_t\sim R(I_t),\qquad \E[r_t\mid I_t=a]=\mu_a.
+\]
+
+\paragraph{遗憾.}（累积）遗憾将我们的总奖励与最佳固定臂的总奖励进行比较：
+\[
+  R_T:=T\mu^\star-\sum_{t=0}^{T-1}r_t,
+  \qquad \mu^\star:=\max_{a\in[K]}\mu_a.
+\]
+为便于分析，我们使用（伪）遗憾
+\[
+  R_T:=T\mu^\star-\sum_{t=0}^{T-1}\mu_{I_t},
+\]
+并在本章中始终把它简称为遗憾。（由于奖励噪声构成鞅差序列，可借助 Hoeffding--Azuma 不等式把 $\sum_{t=0}^{T-1}r_t$ 与 $\sum_{t=0}^{T-1}\mu_{I_t}$ 联系起来。）
+
+令 $a^\star\in\arg\max_{a\in[K]}\mu_a$ 为一个最优臂，并定义间隙
+\[
+  \Delta_a:=\mu_{a^\star}-\mu_a\ge 0.
+\]
+
+\subsubsection{基线方法：先探索后承诺}
+
+一个自然的初步想法是：先对各臂进行均匀\emph{探索}以估计其均值，再\emph{承诺}选择经验均值最大的臂。
+
+\algobox{算法 3\quad 先探索后承诺（Explore--Then--Commit, ETC）}{
+\textbf{输入：}探索长度 $m\in\mathbb N$。
+\begin{enumerate}[label=\arabic*:,leftmargin=2em]
+  \item 以任意次序将每个臂 $a\in[K]$ 恰好拉动 $m$ 次，并用这 $m$ 个样本计算经验均值 $\widehat\mu(a)$。
+  \item 令 $\widehat a\in\arg\max_{a\in[K]}\widehat\mu(a)$。
+  \item 在余下所有轮次中，均选择 $I_t=\widehat a$。
+\end{enumerate}}
+
+ETC 易于分析，也说明了为什么需要\emph{自适应}探索（例如 UCB）：如果已知间隙，就可选择合适的 $m$，以高概率识别最优臂，从而得到依赖间隙的遗憾界；如果不知道间隙，固定长度的探索在最坏情形下可能并非最优。
+
+\begin{proposition}[ETC 的间隙依赖界]
+固定 $\delta\in(0,1)$。设 ETC 对每个臂探索 $m$ 次，随后进行承诺。若
+\[
+  m\ge \frac{8}{\Delta_{\min}^2}\ln\!\left(\frac{2K}{\delta}\right),
+  \qquad \Delta_{\min}:=\min_{a\ne a^\star}\Delta_a,
+\]
+则 ETC 以至少 $1-\delta$ 的概率选择 $\widehat a=a^\star$，且
+\[
+  R_T\le m\sum_{a\ne a^\star}\Delta_a
+  =\frac{8\sum_{a\ne a^\star}\Delta_a}{\Delta_{\min}^2}
+  \ln\!\left(\frac{2K}{\delta}\right).
+\]
+\end{proposition}
+
+\begin{proofsketch}
+每个臂被拉动 $m$ 次后，由 Hoeffding 不等式（引理 A.1），以至少 $1-\delta$ 的概率，对所有 $a\in[K]$ 同时有
+\[
+  |\widehat\mu(a)-\mu_a|\le \sqrt{\frac{2\ln(2K/\delta)}{m}}.
+\]
+所选的 $m$ 保证该偏差不超过 $\Delta_{\min}/2$。于是对每个 $a\ne a^\star$ 都有 $\widehat\mu(a^\star)>\widehat\mu(a)$，算法会承诺选择 $a^\star$，遗憾仅来自探索阶段的拉动。
+\end{proofsketch}
+
+下面转向自适应方法 UCB。它会自动平衡探索与利用，并同时取得与分布无关的 $\widetilde O(\sqrt{KT})$ 遗憾界，以及依赖间隙的
+$O(\sum_{a\ne a^\star}\frac{\log T}{\Delta_a})$ 遗憾界。对于依赖间隙的情形，该界相比 ETC 大致改善了一个 $1/\Delta_{\min}$ 因子。
+
+\subsubsection{置信上界（UCB）算法}
+
+现在介绍并分析置信上界（upper confidence bound, UCB）算法（算法 4）。为简单起见，我们将最初 $K$ 轮用于把每个臂各拉动一次，以保证每个臂至少被拉动过一次。记 $N_t(a)$ 为第 $t$ 轮之前臂 $a$ 被拉动的次数：
+\[
+  N_t(a):=\sum_{s=0}^{t-1}\ind\{I_s=a\},
+\]
+相应的经验均值为
+\[
+  \widehat\mu_t(a):=\frac{1}{N_t(a)}\sum_{s=0}^{t-1}\ind\{I_s=a\}r_s.
+\]
+（初始化阶段结束后，对所有 $a$ 以及 $t\ge K$ 均有 $N_t(a)\ge1$。）
+
+\algobox{算法 4\quad UCB}{
+\textbf{输入：}时域 $T$，失败概率 $\delta$。
+\begin{enumerate}[label=\arabic*:,leftmargin=2em]
+  \item 对 $a=1,2,\ldots,K$：选择臂 $I_{a-1}=a$ 并观察奖励 $r_{a-1}$。
+  \item 对 $t=K,K+1,\ldots,T-1$，令
+  \[
+    I_t\in\arg\max_{a\in[K]}\left(\widehat\mu_t(a)+
+    \sqrt{\frac{2\ln(2TK/\delta)}{N_t(a)}}\right),
+  \]
+  随后拉动臂 $I_t$ 并观察奖励 $r_t$。
+\end{enumerate}}
+
+\begin{theorem}
+以至少 $1-\delta$ 的概率，UCB 算法满足如下遗憾保证：
+\[
+R_T=O\!\left(
+\min\left\{
+\sqrt{KT\ln\!\left(\frac{TK}{\delta}\right)},
+\sum_{a\ne a^\star}\frac{\ln(TK/\delta)}{\Delta_a}
+\right\}+K\right).
+\]
+\end{theorem}
+
+定义 UCB 指数
+\[
+  \UCB_t(a):=\widehat\mu_t(a)+\sqrt{\frac{2\ln(2TK/\delta)}{N_t(a)}}.
+\]
+下面的引理说明，以高概率对所有臂和所有时刻而言，该指数都是有效的置信上界。
+
+\begin{lemma}[经验均值的一致集中性]
+以至少 $1-\delta$ 的概率，对所有轮次 $t\in\{K,\ldots,T-1\}$ 和所有臂 $a\in[K]$，同时有
+\[
+  |\widehat\mu_t(a)-\mu_a|\le
+  \sqrt{\frac{2\ln(2TK/\delta)}{N_t(a)}}.
+\]
+\end{lemma}
+
+\begin{proofcn}
+对每个臂 $a$ 以及每个拉动次数 $n\in\{1,\ldots,T\}$，令 $\widehat\mu_{a,n}$ 表示从臂 $a$ 获得的前 $n$ 个奖励的经验均值。Hoeffding 不等式给出
+\[
+\Prb\!\left(|\widehat\mu_{a,n}-\mu_a|>
+\sqrt{\frac{2\ln(2TK/\delta)}{n}}\right)\le\frac{\delta}{TK}.
+\]
+对所有 $(a,n)\in[K]\times[T]$ 取并集界即可得到结论；在时刻 $t$ 只需取 $n=N_t(a)$。
+\end{proofcn}
+
+下面证明 UCB 的保证。
+
+\begin{proofcn}[定理 5.2]
+记
+\[
+  \operatorname{rad}_t(a):=\sqrt{\frac{2\ln(2TK/\delta)}{N_t(a)}},
+  \qquad \UCB_t(a):=\widehat\mu_t(a)+\operatorname{rad}_t(a),
+\]
+并定义引理 5.3 中的高概率事件
+\[
+\mathcal E:=\left\{\forall t\in\{K,\ldots,T-1\},\ \forall a\in[K],\ 
+|\widehat\mu_t(a)-\mu_a|\le\operatorname{rad}_t(a)\right\}.
+\]
+由引理 5.3，$\Prb(\mathcal E)\ge1-\delta$。以下均以 $\mathcal E$ 发生为条件。
+
+首先注意到\emph{乐观性}：对每个 $t\ge K$ 和每个 $a\in[K]$，
+\[
+  \mu_a\le\widehat\mu_t(a)+\operatorname{rad}_t(a)=\UCB_t(a).
+\]
+特别地，$\mu^\star=\mu_{a^\star}\le\UCB_t(a^\star)$。由于 UCB 选择
+$I_t\in\arg\max_a\UCB_t(a)$，于是
+$\UCB_t(I_t)\ge\UCB_t(a^\star)\ge\mu^\star$。因此
+\begin{align*}
+  \mu^\star-\mu_{I_t}
+  &\le \UCB_t(I_t)-\mu_{I_t}\\
+  &=\widehat\mu_t(I_t)+\operatorname{rad}_t(I_t)-\mu_{I_t}\\
+  &\le |\widehat\mu_t(I_t)-\mu_{I_t}|+\operatorname{rad}_t(I_t)\\
+  &\le 2\operatorname{rad}_t(I_t)
+  =2\sqrt{\frac{2\ln(2TK/\delta)}{N_t(I_t)}}.
+\end{align*}
+
+先给出与分布无关的界。对 $t=K,\ldots,T-1$ 求和，并对最初 $K$ 轮使用平凡界 $\mu^\star-\mu_{I_t}\le2$，得到
+\[
+R_T\le2K+2\sqrt{2\ln(2TK/\delta)}
+\sum_{t=K}^{T-1}\frac{1}{\sqrt{N_t(I_t)}}.
+\]
+现在采用标准计数论证：每次选择臂 $a$ 时，$N_t(a)$ 都增加 $1$，故
+\begin{align*}
+\sum_{t=K}^{T-1}\frac{1}{\sqrt{N_t(I_t)}}
+&=\sum_{a\in[K]}\sum_{i=1}^{N_T(a)}\frac{1}{\sqrt i}
+\le\sum_{a\in[K]}2\sqrt{N_T(a)}\\
+&\le2\sqrt{K\sum_aN_T(a)}=2\sqrt{KT}.
+\end{align*}
+这里用到了 $\sum_{i=1}^n i^{-1/2}\le2\sqrt n$ 和 Cauchy--Schwarz 不等式。因此
+\[
+  R_T\le2K+8\sqrt{KT\ln(2TK/\delta)}.
+\]
+
+再给出依赖间隙的界。固定一个次优臂 $a\ne a^\star$，其间隙 $\Delta_a>0$。假设算法在某个 $t\ge K$ 选择了 $I_t=a$，则
+\[
+  \UCB_t(a)\ge\UCB_t(a^\star)\ge\mu^\star.
+\]
+在事件 $\mathcal E$ 上，$\widehat\mu_t(a)\le\mu_a+\operatorname{rad}_t(a)$，因而
+\[
+  \UCB_t(a)=\widehat\mu_t(a)+\operatorname{rad}_t(a)
+  \le\mu_a+2\operatorname{rad}_t(a).
+\]
+合并以上两式，
+\[
+  \mu^\star\le\mu_a+2\operatorname{rad}_t(a)
+  \quad\Longrightarrow\quad
+  \Delta_a\le2\sqrt{\frac{2\ln(2TK/\delta)}{N_t(a)}},
+\]
+从而必有
+\[
+  N_t(a)\le\frac{8\ln(2TK/\delta)}{\Delta_a^2}.
+\]
+因此，截至时刻 $T$，臂 $a$ 的总拉动次数满足
+\[
+  N_T(a)\le1+\frac{8\ln(2TK/\delta)}{\Delta_a^2}.
+\]
+于是遗憾可界为
+\begin{align*}
+R_T
+&=\sum_{t=0}^{T-1}(\mu^\star-\mu_{I_t})
+=\sum_{a\ne a^\star}\Delta_aN_T(a)\\
+&\le2K+\sum_{a\ne a^\star}\left(\Delta_a+
+\frac{8\ln(2TK/\delta)}{\Delta_a}\right)\\
+&\le O\!\left(K+\sum_{a\ne a^\star}
+\frac{\ln(2TK/\delta)}{\Delta_a}\right).
+\end{align*}
+在概率至少为 $1-\delta$ 的事件 $\mathcal E$ 上，两种界同时成立，故可取二者的最小值。定理得证。
+\end{proofcn}
+
+\subsection{线性老虎机：处理大规模动作空间}
+
+令 $D\subset\R^d$ 为紧致但除此之外任意的决策集合。在每个轮次 $t=0,1,2,\ldots$，学习者选择动作 $x_t\in D$，并观察奖励 $r_t\in[-1,1]$。
+
+\paragraph{线性奖励模型.}假设对任意历史 $H_{<t}$ 和任意 $x\in D$，$r_t$ 的条件期望都是线性的：
+\[
+  \E[r_t\mid H_{<t},x_t=x]=\mu^\star\cdot x\in[-1,1],
+\]
+其中 $\mu^\star\in\R^d$ 是未知参数。等价地，噪声序列
+\[
+  \eta_t:=r_t-\mu^\star\cdot x_t
+\]
+（关于自然滤子）是鞅差序列。
+
+\paragraph{遗憾.}令
+\[
+  x^\star\in\arg\max_{x\in D}\mu^\star\cdot x,
+\]
+其存在性由 $D$ 的紧致性保证。我们以（伪）遗憾衡量性能：
+\[
+  R_T:=T\mu^\star\cdot x^\star-\sum_{t=0}^{T-1}\mu^\star\cdot x_t.
+\]
+（同样，由于 $(\eta_t)$ 是鞅差序列，可用 Hoeffding--Azuma 不等式把 $\sum_{t=0}^{T-1}r_t$ 与 $\sum_{t=0}^{T-1}\mu^\star\cdot x_t$ 联系起来。）
+
+\subsubsection{LinUCB 算法}
+
+LinUCB 是一种“面对不确定性保持乐观”的算法。在时刻 $t$，它以正则化最小二乘估计 $\widehat\mu_t$ 为中心构造一个置信区域（椭球）：
+\[
+\widehat\mu_t
+=\arg\min_{\mu\in\R^d}\left\{
+\sum_{\tau=0}^{t-1}(r_\tau-\mu\cdot x_\tau)^2+\lambda\|\mu\|_2^2
+\right\}
+=\Sigma_t^{-1}\sum_{\tau=0}^{t-1}r_\tau x_\tau,
+\]
+其中
+\[
+  \Sigma_t=\lambda I+\sum_{\tau=0}^{t-1}x_\tau x_\tau^\top,
+  \qquad \Sigma_0=\lambda I.
+\]
+
+\algobox{算法 5\quad LinUCB（采用乐观动作选择的线性老虎机）}{
+\textbf{输入：}正则化参数 $\lambda>0$；置信半径 $(\beta_t)_{t\ge0}$。
+\begin{enumerate}[label=\arabic*:,leftmargin=2em]
+  \item 初始化 $\Sigma_0\leftarrow\lambda I$，$b_0\leftarrow0$。
+  \item 对 $t=0,1,2,\ldots$：
+  \begin{enumerate}[label=(\alph*),leftmargin=2em]
+    \item $\widehat\mu_t\leftarrow\Sigma_t^{-1}b_t$；
+    \item 选择
+    \[
+      x_t\in\arg\max_{x\in D}\left(
+      \widehat\mu_t\cdot x+\sqrt{\beta_t}\sqrt{x^\top\Sigma_t^{-1}x}
+      \right),
+    \]
+    并观察奖励 $r_t$；
+    \item 更新 $b_{t+1}\leftarrow b_t+r_tx_t$，以及
+    $\Sigma_{t+1}\leftarrow\Sigma_t+x_tx_t^\top$。
+  \end{enumerate}
+\end{enumerate}}
+
+置信集为
+\begin{equation}
+\BALL_t:=\left\{\mu\in\R^d\ \middle|\ 
+(\widehat\mu_t-\mu)^\top\Sigma_t(\widehat\mu_t-\mu)\le\beta_t\right\}.
+\tag{5.1}
+\end{equation}
+算法第 4 步的动作规则恰好等价于
+\[
+  x_t\in\arg\max_{x\in D}\max_{\mu\in\BALL_t}\mu\cdot x,
+\]
+因为
+\[
+  \max_{\mu\in\BALL_t}\mu\cdot x
+  =\widehat\mu_t\cdot x+\sqrt{\beta_t}\sqrt{x^\top\Sigma_t^{-1}x}.
+\]
+
+\paragraph{计算问题.}即使我们能够在 $D$ 上优化线性函数（即对任意 $\nu$ 都能求解 $\max_{x\in D}\nu\cdot x$），第 4 步的目标还包含凸函数项 $\sqrt{x^\top\Sigma_t^{-1}x}$，因此在任意集合 $D$ 上最大化该目标未必在计算上可行。第 5.4 节会再次讨论计算问题与常见松弛方法。
+
+\subsubsection{上界与下界}
+
+本节的核心结论是：我们能够取得次线性遗憾，而且遗憾只以维数 $d$ 的多项式增长，\emph{不依赖} $|D|$。
+
+\begin{theorem}
+假设对所有 $x\in D$ 都有 $|\mu^\star\cdot x|\le1$、$\|\mu^\star\|_2\le W$、$\|x\|_2\le B$，且噪声 $\eta_t$ 在给定过去的条件下是 $\sigma^2$-次高斯的。\footnote{见定义 A.2。}令
+\[
+\lambda=\frac{\sigma^2}{W^2},\qquad
+\beta_t:=\sigma^2\left(2+4d\log\!\left(1+\frac{tB^2W^2}{d\sigma^2}\right)
++8\log(4/\delta)\right).
+\]
+则以至少 $1-\delta$ 的概率，对所有 $T\ge1$ 同时有
+\[
+R_T\le c\sigma\sqrt T\left(
+d\log\!\left(1+\frac{TB^2W^2}{d\sigma^2}\right)+\log(4/\delta)
+\right),
+\]
+其中 $c$ 为绝对常数。特别地，以高概率有 $R_T=\widetilde O(d\sqrt T)$。
+\end{theorem}
+
+\begin{theorem}[下界]
+存在线性老虎机实例（即关于 $\mu^\star$）的一个分布，其奖励有界于 $[-1,1]$ 且 $\sigma^2\le1$，使得对每个（随机化）算法和所有 $T\ge\max\{256,d^2/16\}$，均有
+\[
+  \E_{\mu^\star}\E[R_T]\ge\frac{1}{2500}d\sqrt T,
+\]
+其中内层期望取自交互过程（奖励）和算法的随机性。
+\end{theorem}
+
+我们只证明上界（下界的相关文献见第 5.4 节）。
+
+\paragraph{注：$D$-最优预条件化.}定理 5.4 对先验界 $B$ 与 $W$ 的依赖并非问题所固有。选择适当的坐标系，就可消除这种依赖（至多损失一些维数因子）。
+
+令 $\Sigma_D$ 为定理 3.1 中的 $D$-最优设计矩阵，并作变量替换
+\[
+  \widetilde x:=\Sigma_D^{-1/2}x,
+  \qquad \widetilde\mu^\star:=\Sigma_D^{1/2}\mu^\star.
+\]
+期望奖励保持不变：$\widetilde\mu^\star\cdot\widetilde x=\mu^\star\cdot x$。此外，由 $\Sigma_D$ 的性质，
+\[
+  \|\widetilde x\|=\|x\|_{\Sigma_D^{-1}}\le\sqrt d,
+\]
+并且
+\[
+\|\widetilde\mu^\star\|_2^2
+=(\mu^\star)^\top\Sigma_D\mu^\star
+=\E_{x\sim\rho}[(\mu^\star\cdot x)^2]\le1,
+\]
+最后一个不等式使用了对所有 $x\in D$ 均有 $|\mu^\star\cdot x|\le1$ 的假设。
+
+\begin{corollary}
+假设对所有 $x\in D$ 都有 $|\mu^\star\cdot x|\le1$，且噪声 $\eta_t$ 是 $\sigma^2$-次高斯的。在预条件化坐标 $\widetilde x_t=\Sigma_D^{-1/2}x_t$ 中运行 LinUCB，并令
+\[
+  \lambda=\sigma^2,\qquad
+  \beta_t:=\sigma^2\bigl(2+4d\log(1+t)+8\log(4/\delta)\bigr).
+\]
+则以至少 $1-\delta$ 的概率，对所有 $T\ge1$ 同时有
+\[
+R_T\le c\sigma\sqrt T\left(
+d\log\!\left(1+\frac{T}{\sigma^2}\right)+\log(4/\delta)
+\right),
+\]
+其中 $c$ 是一个普适常数。
+\end{corollary}
+
+\subsection{LinUCB 分析}
+
+定理 5.4 的证明分为两步。第一步证明：以高概率，置信区域 $\BALL_t$ 在所有时刻 $t$ 都包含真实参数 $\mu^\star$。第二步在该事件上，利用基于 $\log\det(\Sigma_t)$ 的势函数论证来控制遗憾。
+
+\begin{proposition}[置信性]
+令 $\delta\in(0,1)$。在定理 5.4 的假设下（特别地，$\eta_t$ 在给定过去的条件下是 $\sigma$-次高斯的），有
+\[
+  \Prb\bigl(\forall t\ge0,\ \mu^\star\in\BALL_t\bigr)\ge1-\delta.
+\]
+\end{proposition}
+
+第 5.3.2 节通过控制
+\[
+  \|\widehat\mu_t-\mu^\star\|_{\Sigma_t}^2
+  :=(\widehat\mu_t-\mu^\star)^\top\Sigma_t(\widehat\mu_t-\mu^\star)
+\]
+来证明该命题。
+
+第二步是在上述高概率事件成立时控制遗憾。定义瞬时遗憾
+\[
+  \regret_t:=(\mu^\star)^\top x^\star-(\mu^\star)^\top x_t,
+  \qquad R_T=\sum_{t=0}^{T-1}\regret_t.
+\]
+
+\begin{proposition}[遗憾平方和界]
+假设对所有 $x\in D$ 都有 $\|x\|\le B$，且序列 $(\beta_t)_{t\ge0}$ 单调不减并满足 $\beta_t\ge1$。对于 LinUCB，如果 $t=0,1,\ldots,T-1$ 时均有 $\mu^\star\in\BALL_t$，则
+\[
+  \sum_{t=0}^{T-1}\regret_t^2
+  \le8\beta_Td\log\!\left(1+\frac{TB^2}{d\lambda}\right).
+\]
+\end{proposition}
+
+第 5.3.1 节将使用基于“设计”矩阵 $\Sigma_t$ 的对数行列式势函数证明该命题。这个势函数追踪我们在每个方向上对 $\mu^\star$ 的了解精度。
+
+\begin{proofcn}[定理 5.4]
+在事件 $\{\forall t,\mu^\star\in\BALL_t\}$ 上，由命题 5.8 和 Cauchy--Schwarz 不等式，
+\[
+R_T=\sum_{t=0}^{T-1}\regret_t
+\le\sqrt{T\sum_{t=0}^{T-1}\regret_t^2}
+\le\sqrt{8T\beta_Td\log\!\left(1+\frac{TB^2}{d\lambda}\right)}.
+\]
+命题 5.7 表明，该事件以至少 $1-\delta$ 的概率成立。代入选定的 $\beta_T$ 并化简，即得所述界。
+\end{proofcn}
+
+下面证明命题 5.8 与命题 5.7。
+
+\subsubsection{遗憾分析}
+
+本节始终假设对 $t=0,1,\ldots,T-1$ 均有 $\mu^\star\in\BALL_t$。除非另有说明，$\|\cdot\|$ 表示欧几里得范数。对于正定矩阵 $A$，记 $\|v\|_A^2:=v^\top Av$。
+
+\begin{lemma}[椭球宽度]
+对任意 $x\in D$ 和任意 $\mu\in\BALL_t$，
+\[
+  |(\mu-\widehat\mu_t)^\top x|
+  \le\sqrt{\beta_t\,x^\top\Sigma_t^{-1}x}.
+\]
+\end{lemma}
+
+\begin{proofcn}
+由 Cauchy--Schwarz 不等式，
+\begin{align*}
+|(\mu-\widehat\mu_t)^\top x|
+&=|(\Sigma_t^{1/2}(\mu-\widehat\mu_t))^\top(\Sigma_t^{-1/2}x)|\\
+&\le\|\mu-\widehat\mu_t\|_{\Sigma_t}\|x\|_{\Sigma_t^{-1}}.
+\end{align*}
+因为 $\mu\in\BALL_t$，所以 $\|\mu-\widehat\mu_t\|_{\Sigma_t}\le\sqrt{\beta_t}$；而
+$\|x\|_{\Sigma_t^{-1}}=\sqrt{x^\top\Sigma_t^{-1}x}$。
+\end{proofcn}
+
+定义所选方向上的归一化宽度
+\[
+  w_t:=\sqrt{x_t^\top\Sigma_t^{-1}x_t}.
+\]
+
+\begin{lemma}[宽度控制遗憾]
+固定 $t\le T-1$。若 $\mu^\star\in\BALL_t$ 且 $\beta_t\ge1$，则
+\[
+\regret_t\le\min\{2\sqrt{\beta_t}w_t,2\}
+=2\min\{\sqrt{\beta_t}w_t,1\}
+\le2\sqrt{\beta_T}\min\{w_t,1\}.
+\]
+\end{lemma}
+
+\begin{proofcn}
+令 $\mu_t^+\in\arg\max_{\mu\in\BALL_t}\mu^\top x_t$。由 LinUCB 对 $x_t$ 的选择，
+\[
+(\mu_t^+)^\top x_t
+=\max_{x\in D}\max_{\mu\in\BALL_t}\mu^\top x
+\ge(\mu^\star)^\top x^\star,
+\]
+其中不等式使用了 $\mu^\star\in\BALL_t$。所以
+\begin{align*}
+\regret_t
+&=(\mu^\star)^\top x^\star-(\mu^\star)^\top x_t\\
+&\le(\mu_t^+-\mu^\star)^\top x_t\\
+&\le |(\mu_t^+-\widehat\mu_t)^\top x_t|
++|(\widehat\mu_t-\mu^\star)^\top x_t|.
+\end{align*}
+分别对同属 $\BALL_t$ 的 $\mu_t^+$ 与 $\mu^\star$ 应用引理 5.9，得到
+$\regret_t\le2\sqrt{\beta_t}w_t$。最后，由于对所有 $x\in D$ 都有 $|(\mu^\star)^\top x|\le1$，恒有 $\regret_t\le2$，故结论成立。
+\end{proofcn}
+
+接下来把宽度之和与一个对数行列式势函数联系起来。
+
+\begin{lemma}[行列式增长]
+有
+\[
+  \det(\Sigma_T)=\det(\Sigma_0)\prod_{t=0}^{T-1}(1+w_t^2).
+\]
+\end{lemma}
+
+\begin{proofcn}
+由 $\Sigma_{t+1}=\Sigma_t+x_tx_t^\top$ 和矩阵行列式引理，
+\[
+\det(\Sigma_{t+1})
+=\det(\Sigma_t)\bigl(1+x_t^\top\Sigma_t^{-1}x_t\bigr)
+=\det(\Sigma_t)(1+w_t^2).
+\]
+从 $t=0$ 迭代至 $T-1$ 即得结论。
+\end{proofcn}
+
+\begin{lemma}[椭圆势函数界]
+对任意满足 $\|x_t\|\le B$ 的序列 $x_0,\ldots,x_{T-1}$，
+\[
+\log\frac{\det(\Sigma_T)}{\det(\Sigma_0)}
+=\log\det\!\left(I+\frac1\lambda\sum_{t=0}^{T-1}x_tx_t^\top\right)
+\le d\log\!\left(1+\frac{TB^2}{d\lambda}\right).
+\]
+进而，
+\[
+  \sum_{t=0}^{T-1}\min\{w_t^2,1\}
+  \le2d\log\!\left(1+\frac{TB^2}{d\lambda}\right).
+\]
+\end{lemma}
+
+\begin{proofcn}
+令 $\sigma_1,\ldots,\sigma_d$ 为 $\sum_{t=0}^{T-1}x_tx_t^\top$ 的特征值。则
+\[
+\sum_{i=1}^d\sigma_i
+=\operatorname{Tr}\!\left(\sum_tx_tx_t^\top\right)
+=\sum_t\|x_t\|^2\le TB^2.
+\]
+由算术--几何平均不等式，
+\begin{align*}
+\log\det\!\left(I+\frac1\lambda\sum_{t=0}^{T-1}x_tx_t^\top\right)
+&=\sum_{i=1}^d\log\!\left(1+\frac{\sigma_i}{\lambda}\right)\\
+&\le d\log\!\left(1+\frac{1}{d\lambda}\sum_{i=1}^d\sigma_i\right)\\
+&\le d\log\!\left(1+\frac{TB^2}{d\lambda}\right).
+\end{align*}
+对第二个结论，注意到对每个 $u\ge0$ 都有 $\min\{u,1\}\le2\log(1+u)$，所以
+\[
+\sum_{t=0}^{T-1}\min\{w_t^2,1\}
+\le2\sum_{t=0}^{T-1}\log(1+w_t^2)
+=2\log\frac{\det(\Sigma_T)}{\det(\Sigma_0)},
+\]
+最后一个等号使用了引理 5.11。再与本引理的第一个结论结合即可。
+\end{proofcn}
+
+\begin{proofcn}[命题 5.8]
+由引理 5.10、$\beta_t$ 的单调不减性以及引理 5.12，
+\begin{align*}
+\sum_{t=0}^{T-1}\regret_t^2
+&\le\sum_{t=0}^{T-1}4\beta_t\min\{w_t^2,1\}\\
+&\le4\beta_T\sum_{t=0}^{T-1}\min\{w_t^2,1\}\\
+&\le8\beta_Td\log\!\left(1+\frac{TB^2}{d\lambda}\right).
+\end{align*}
+\end{proofcn}
+
+\subsubsection{置信性分析}
+
+\begin{proofcn}[命题 5.7]
+回顾
+\[
+\Sigma_t=\lambda I+\sum_{\tau=0}^{t-1}x_\tau x_\tau^\top,
+\qquad
+\widehat\mu_t=\Sigma_t^{-1}\sum_{\tau=0}^{t-1}r_\tau x_\tau.
+\]
+由于 $r_\tau=(\mu^\star)^\top x_\tau+\eta_\tau$，有
+\[
+\widehat\mu_t-\mu^\star
+=\Sigma_t^{-1}\sum_{\tau=0}^{t-1}\eta_\tau x_\tau
+-\lambda\Sigma_t^{-1}\mu^\star.
+\]
+因此，由三角不等式，
+\begin{align*}
+\|\widehat\mu_t-\mu^\star\|_{\Sigma_t}
+&\le\left\|\sum_{\tau=0}^{t-1}\eta_\tau x_\tau\right\|_{\Sigma_t^{-1}}
++\lambda\|\mu^\star\|_{\Sigma_t^{-1}}\\
+&\le\left\|\sum_{\tau=0}^{t-1}\eta_\tau x_\tau\right\|_{\Sigma_t^{-1}}
++\sqrt\lambda\|\mu^\star\|,
+\end{align*}
+其中使用了 $\Sigma_t\succeq\lambda I$，故
+$\|\mu^\star\|_{\Sigma_t^{-1}}\le\|\mu^\star\|/\sqrt\lambda$。
+
+现在取 $V_0=\Sigma_0=\lambda I$、$X_{\tau+1}=x_\tau$，应用自归一化界（引理 A.9）。对任意 $\delta\in(0,1)$，以至少 $1-\delta$ 的概率，对所有 $t\ge0$ 同时有
+\[
+\left\|\sum_{\tau=0}^{t-1}\eta_\tau x_\tau\right\|_{\Sigma_t^{-1}}
+\le\sigma\sqrt{2\log\!\left(
+\frac{\det(\Sigma_t)^{1/2}\det(\Sigma_0)^{-1/2}}{\delta}
+\right)}.
+\]
+合并上述两式可知：以至少 $1-\delta$ 的概率，对所有 $t\ge0$ 同时有
+\[
+\|\widehat\mu_t-\mu^\star\|_{\Sigma_t}
+\le\sqrt\lambda\|\mu^\star\|
++\sigma\sqrt{2\log\!\left(
+\frac{\det(\Sigma_t)^{1/2}\det(\Sigma_0)^{-1/2}}{\delta}
+\right)}.
+\]
+采用定理 5.4 中对 $\beta_t$ 的选择，并使用对数行列式界（引理 5.12），上述结论等价于对所有 $t$ 均有 $\mu^\star\in\BALL_t$。命题得证。
+\end{proofcn}
+
+\subsection{文献评注与延伸阅读}
+
+关于多臂老虎机与线性老虎机，一部全面的现代参考书是 Lattimore 和 Szepesv\'ari（2020）的教材。
+
+随机 $K$ 臂老虎机模型可追溯到 Robbins（1952）等早期工作。Auer 等（2002）首次为 UCB 等简单算法给出了尖锐的遗憾保证；另见 Lattimore 和 Szepesv\'ari（2020）的论述。
+
+随机线性老虎机模型最初由 Abe 和 Long（1999）提出。对于随机线性老虎机，本章对 LinUCB 的介绍沿用了 Dani 等（2008）最初的 $\sqrt T$ 遗憾分析。本章采用的置信集论证建立在 Abbasi-Yadkori 等（2011）的自归一化集中框架之上；该框架简化了证明，并给出了简洁的高概率界。这里陈述的极小极大下界同样来自 Dani 等（2008）。
+
+\paragraph{计算问题.}LinUCB 在每轮都需要在一个置信椭球上求解乐观优化问题。即使我们拥有 $D$ 上的高效线性优化预言机，对于一般动作集合 $D$，这种椭球优化仍可能在计算上很困难（例如，当 $D$ 是由线性不等式给出的多面体时）。一种标准变通方法（见 Dani 等，2008）是用包含该 $\ell_2$ 椭球的多面体置信集（例如 $\ell_1$ 型集合）代替它。这样，乐观步骤就可以归约为有限次线性预言机调用（例如检查极点）。这种方法通常会使遗憾多出一个 $\sqrt d$ 因子，但能得到可实现的算法；参见 Dani 等（2008）以及 Lattimore 和 Szepesv\'ari（2020）。
+
+\vfill
+\begin{center}\small\color{gray}
+—— 第五章完 ——
+\end{center}
+
+\end{document}

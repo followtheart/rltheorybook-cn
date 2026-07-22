@@ -1,0 +1,212 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\begin{document}
+\input{第十四章导读_线性二次调节器_设置.tex}
+\maketitle
+\vspace{-2.5em}
+
+\begin{kbox}
+本章介绍线性二次调节器（LQR）模型的最优控制基础。LQR 是一个\textbf{连续状态与动作}的 MDP：作为全局模型它常常不够充分，但作为\textbf{局部线性模型}相当有效（只要系统不偏离线性近似合理的区域）。本章内容依次为：LQR 模型的表述（有限/无限步数）、贝尔曼最优性与代数 Riccati 方程（LQR 特例下的值迭代）、求 $P$ 与 $K^{\star}$ 的凸规划（SDP 原始与对偶，对应 MDP 一章的 LP 对）、策略迭代/高斯--牛顿/自然策略梯度三种局部搜索方法及其全局收敛率（尽管目标非凸！），以及线性动力系统的系统级综合（SLS）——一种使目标关于参数化\textbf{凸}的控制器重参数化。本导读用概述性语言梳理全章，定理给出完整表述，证明保留思路概要。
+\end{kbox}
+
+\section{LQR 模型}
+
+标准最优控制问题中，动力系统写作 $x_{t+1}=f_t(x_t,u_t,w_t)$——$f_t$ 把状态 $x_t\in\R^{d}$、控制（动作）$u_t\in\R^{k}$ 与扰动 $w_t$ 映到下一状态；目标是找到最小化长期代价 $\E_{\pi}[\sum_{t=0}^{H}c_t(x_t,u_t)]$ 的控制策略（$H$ 可有限或无限）。实践中常求解\textbf{线性化的}子问题：动力学近似为 $x_{t+1}=A_tx_t+B_tu_t+w_t$（$A_t,B_t$ 为 $f$ 的导数），代价近似为 $x_t,u_t$ 的二次函数。本章聚焦这一重要特例——LQR——并在“模型全局有效”的假设下分析。
+
+\paragraph{有限步数 LQR。}
+\[
+\min\;\E\Big[x_H^{\top}Qx_H+\sum_{t=0}^{H-1}\big(x_t^{\top}Qx_t+u_t^{\top}Ru_t\big)\Big]
+\quad\text{s.t.}\quad
+x_{t+1}=A_tx_t+B_tu_t+w_t,\;\;x_0\sim\mathcal{D},\;w_t\sim\mathcal{N}(0,\sigma^{2}I),
+\]
+其中 $A_t\in\R^{d\times d}$、$B_t\in\R^{d\times k}$ 称为系统（转移）矩阵，$Q,R$ 正定、参数化二次代价。这是 $\mathcal{S}=\R^{d}$、$\mathcal{A}=\R^{k}$ 的有限步数 MDP。
+
+\paragraph{无限步数 LQR。}时齐动力学下最小化\textbf{平均代价} $\lim_{H\to\infty}\frac1H\E[\sum_{t}(x_t^{\top}Qx_t+u_t^{\top}Ru_t)]$；假设最优平均代价有限（称系统\textbf{可控}）。这是平均奖励 MDP 的特例。由系统动力学的几何性质（例如控制线性于状态的控制器），某些线性控制器的代价可能无穷——LQR 的这种不稳定性使理论分析常对 $A,B$ 作各种稳定性假设。实践中\textbf{有限步数}设定更常用（LQR 只是局部近似），无限步数模型偏理论兴趣。\textbf{为何不研究折扣无限步数？}平均代价（无折扣）情形本可能有无穷代价（源于动力学的几何增长），此时加折扣未必能让平均代价变为有限，故 LQR 文献中折扣情形基本不被研究。
+
+\section{贝尔曼最优性：值迭代与代数 Riccati 方程}
+
+最优控制理论的标准结果：\textbf{最优控制输入是状态的线性函数}——这正是贝尔曼方程的推论。
+
+\subsection{有限步数规划}
+
+对策略 $\pi$、状态 $x$、时刻 $h$，按\textbf{代价}定义值函数 $V^{\pi}_h(x)$ 与动作值函数 $Q^{\pi}_h(x,u)$（从 $h$ 到 $H$ 的期望累计二次代价），$V^{\star},Q^{\star}$ 类似。
+
+\begin{kbox}
+\textbf{定理 14.1（值迭代与 Riccati 方程）}\quad 设 $R$ 正定。最优策略是线性控制器
+\[
+\pi^{\star}(x_t)=-K^{\star}_tx_t,\qquad
+K^{\star}_t=(B_t^{\top}P_{t+1}B_t+R)^{-1}B_t^{\top}P_{t+1}A_t,
+\]
+其中 $P_t$ 由如下\textbf{代数 Riccati 方程}反向迭代计算（$P_H=Q$）：
+\[
+P_t=A_t^{\top}P_{t+1}A_t+Q-A_t^{\top}P_{t+1}B_t\big(B_t^{\top}P_{t+1}B_t+R\big)^{-1}B_t^{\top}P_{t+1}A_t,
+\]
+——这恰是 LQR 特例下的\textbf{值迭代}。且对每个 $t$：$V^{\star}_t(x)=x^{\top}P_tx+\sigma^{2}\sum_{h=t+1}^{H}\Tr(P_h)$。$K^{\star}_t$ 称为最优控制增益矩阵；$R$ 严格正定是为避免伪逆，$R=0$ 时用伪逆定理仍真。
+\end{kbox}
+
+\textbf{证明思路}：由情景式 MDP 的贝尔曼最优性，最优策略是只依赖 $(x_t,t)$ 的确定性策略。末层展开 $Q_{H-1}(x,u)$：代入 $x_H=A_{H-1}x+B_{H-1}u+w$，噪声二次项的期望给出 $\sigma^{2}\Tr(Q)$，剩余是 $u$ 的\textbf{二次函数}——直接求极小得 $\pi^{\star}_{H-1}(x)=-K^{\star}_{H-1}x$。把最优控制代回并配方化简，得 $V^{\star}_{H-1}(x)=x^{\top}P_{H-1}x+\sigma^{2}\Tr(Q)$，其中 $P_{H-1}$ 恰满足 Riccati 递归。于是 $Q^{\star}_{H-2}$ 又是同构的“二次代价 + 二次值函数”结构，递归论证到 $t=0$（各层验证与末层完全同型）。\textbf{要点}：二次值函数在线性动力学与二次代价下\textbf{闭合}，这是 LQR 可精确规划的根源。
+
+\subsection{无限步数规划}
+
+\begin{kbox}
+\textbf{定理 14.2}\quad 设最优代价有限、$R$ 正定。令 $P$ 为定常代数 Riccati 方程
+\[
+P=A^{\top}PA+Q-A^{\top}PB\big(B^{\top}PB+R\big)^{-1}B^{\top}PA\quad(\text{式 14.1})
+\]
+的解（$P$ 正定）。则最优策略为 $\pi^{\star}(x)=-K^{\star}x$，最优增益 $K^{\star}=-(B^{\top}PB+R)^{-1}B^{\top}PA$（式 14.2，注意原书此处符号约定）；$P$ 唯一，最优平均代价为 $\sigma^{2}\Tr(P)$。
+\end{kbox}
+
+原书不证明该定理（沿有限步数证明取极限即可）。求 $P$ 可从 $P=Q$ 出发反复执行 Riccati 递归——可证该不动点迭代是压缩的，收敛到唯一半正定解；这同样就是值迭代。噪声方差 $\sigma^{2}$ 不影响最优策略。
+
+\section{求 $P$ 与 $K^{\star}$ 的凸规划}
+
+无限步数 LQR 可表述为\textbf{半定规划（SDP）}——这是 MDP 一章中原始/对偶 LP 的类比：LQR 作为 MDP 直接写 LP 会得到无穷维规划，但 LQR 的特殊结构使原始与对偶都有紧凑的 SDP 表述。
+
+\paragraph{原始 SDP（变量 $P$）。}
+\[
+\max\;\sigma^{2}\Tr(P)
+\qquad\text{s.t.}\quad
+\begin{bmatrix}A^{\top}PA+Q-P & A^{\top}PB\\ B^{\top}PA & B^{\top}PB+R\end{bmatrix}\succeq0,
+\qquad P\succeq0.
+\]
+唯一解 $P^{\star}$ 满足 Riccati 方程（14.1），最优平均代价为 $\sigma^{2}\Tr(P^{\star})$，最优策略由式 (14.2) 给出。\textbf{推导思路}：把 Riccati 等式松弛为不等式 $A^{\top}PA+Q-A^{\top}PB(B^{\top}PB+R)^{-1}B^{\top}PA\succeq P$（松弛解仍给出 $P^{\star}$，由贝尔曼最优性），再用 \textbf{Schur 补引理}——分块矩阵 $\bigl[\begin{smallmatrix}D&E\\E^{\top}&F\end{smallmatrix}\bigr]\succeq0$ 当且仅当 $D-E F^{-1}E^{\top}\succeq0$（$F\succ0$ 时）——把 Riccati 不等式改写为线性矩阵不等式。
+
+\paragraph{对偶 SDP（变量 $\Sigma$）。}
+\[
+\min\;\Tr\Big(\Sigma\cdot\begin{bmatrix}Q&0\\0&R\end{bmatrix}\Big)
+\qquad\text{s.t.}\quad
+\Sigma_{xx}=(A\;B)\,\Sigma\,(A\;B)^{\top}+\sigma^{2}I,\qquad\Sigma\succeq0,
+\]
+其中 $\Sigma$ 是 $(d+k)\times(d+k)$ 对称矩阵、分块为 $\bigl[\begin{smallmatrix}\Sigma_{xx}&\Sigma_{xu}\\ \Sigma_{ux}&\Sigma_{uu}\end{smallmatrix}\bigr]$。$\Sigma$ 的解释是\textbf{平稳分布的协方差矩阵}——MDP 中状态访问测度的类比。唯一解 $\Sigma^{\star}$ 给出最优增益 $K^{\star}=-\Sigma^{\star}_{ux}(\Sigma^{\star}_{xx})^{-1}$。
+
+\section{策略迭代、高斯--牛顿与 NPG}
+
+局部搜索方法在 $\sigma=0$ 情形下表述最方便：此时用累计代价代替平均代价，
+\[
+\min_{K}\;C(K),\qquad C(K)=\E_{x_0\sim\mathcal{D}}\Big[\sum_{t=0}^{H}\big(x_t^{\top}Qx_t+u_t^{\top}Ru_t\big)\Big],\qquad x_{t+1}=(A-BK)x_t,
+\]
+其中直接以增益矩阵 $K$ 参数化线性策略（因为已知最优策略线性于状态），并假设 $C(K^{\star})$ 有限（可控性）。
+
+\begin{kbox}
+\textbf{引理 14.3（非凸性）}\quad 当 $d\ge3$ 时，存在 LQR 优化问题 $\min_{K}C(K)$ 既不凸也不拟凸。
+\end{kbox}
+
+尽管如此，梯度类方法依然有效。局部搜索中（$x_0$ 的或扰动带来的）随机化的重要性，类比于 MDP 中使用宽覆盖分布 $\mu$。
+
+\subsection{梯度表达式}
+
+定义 $P_K$ 为策略 Lyapunov 方程 $P_K=Q+K^{\top}RK+(A-BK)^{\top}P_K(A-BK)$ 的解，则 $C(K)=\E_{x_0}[x_0^{\top}P_Kx_0]$；再定义（未归一化）状态相关矩阵 $\Sigma_K=\E_{x_0}\sum_{t}x_tx_t^{\top}$。
+
+\begin{kbox}
+\textbf{引理 14.4（策略梯度表达式）}\quad
+\[
+\nabla C(K)=2\big((R+B^{\top}P_KB)K-B^{\top}P_KA\big)\Sigma_K=:2\,E_K\,\Sigma_K.
+\]
+思路：由 $C_K(x_0)=x_0^{\top}(Q+K^{\top}RK)x_0+C_K((A-BK)x_0)$ 递归展开——对 $K$ 求梯度时注意 $C_K((A-BK)x_0)$ 中 $K$ 出现两处（下标与输入），逐层递推并沿轨迹求和得 $2E_K\sum_t x_tx_t^{\top}$，取期望即得。
+\end{kbox}
+
+\paragraph{自然策略梯度。}NPG 更新 $\theta\leftarrow\theta-\eta F(\theta)^{-1}\nabla C(\theta)$，$F$ 为 Fisher 信息矩阵。取加性高斯噪声的线性策略 $\pi_K(x,u)=\mathcal{N}(Kx,\sigma^{2}I)$（式 14.3），固定 $\sigma$ 时对 $K$ 的自然梯度更新化为
+\[
+K\leftarrow K-\eta\,\nabla C(\pi_K)\,\Sigma_K^{-1}\quad(\text{式 14.4})
+\]
+——验证要点：$kd\times kd$ 的 Fisher 矩阵呈分块对角，每个动作坐标对应的对角块都是 $\Sigma_K$（对任意对角噪声都成立）。
+
+\subsection{收敛率}
+
+考虑三种精确更新（假设可得精确梯度；亦可经仿真估计）：
+\[
+\textbf{GD: }K_{n+1}=K_n-\eta\nabla C(K_n);\quad
+\textbf{NPG: }K_{n+1}=K_n-\eta\nabla C(K_n)\Sigma_{K_n}^{-1};\quad
+\textbf{GN: }K_{n+1}=K_n-\eta(R+B^{\top}P_{K_n}B)^{-1}\nabla C(K_n)\Sigma_{K_n}^{-1}.
+\]
+高斯--牛顿源于用特定 Hessian 近似的非线性优化；\textbf{取 $\eta=1$ 时 GN 恰等价于策略迭代}（优化对当前策略的一步偏离）。三者构成“或然器复杂度 vs 收敛速度”的阶梯：GN 需要 $\nabla C$、$\Sigma_K$ 与 $R+B^{\top}P_KB$，保证最强；GD 只需 $\nabla C$，最慢；NPG 居中（需 $\nabla C$ 与 $\Sigma_K$）。
+
+\begin{kbox}
+\textbf{定理 14.5（梯度类方法的全局收敛）}\quad 设 $C(K_0)$ 有限，且 $\mu:=\sigma_{\min}(\E_{x_0}x_0x_0^{\top})>0$。
+\begin{itemize}
+\item \textbf{高斯--牛顿}（$\eta=1$）：$N\ge\frac{\|\Sigma_{K^{\star}}\|_2}{\mu}\log\frac{C(K_0)-C(K^{\star})}{\epsilon}$ 时 $C(K_N)-C(K^{\star})\le\epsilon$；
+\item \textbf{NPG}（$\eta=1/(\|R\|_2+\frac{\|B\|_2^{2}C(K_0)}{\mu})$）：$N\ge\frac{\|\Sigma_{K^{\star}}\|_2}{\mu}\Big(\frac{\|R\|_2}{\sigma_{\min}(R)}+\frac{\|B\|_2^{2}C(K_0)}{\mu\,\sigma_{\min}(R)}\Big)\log\frac{C(K_0)-C(K^{\star})}{\epsilon}$ 时达 $\epsilon$；
+\item \textbf{梯度下降}：对任意 $K_0$ 存在（可依赖 $K_0$ 的）常数步长使 $C(K_N)\to C(K^{\star})$。
+\end{itemize}
+\end{kbox}
+
+\subsection{高斯--牛顿情形的分析}
+
+原书只证 GN 情形（NPG 与 PG 的证明见 Fazel 等 2018）。定义 $V_K(x)=x^{\top}P_Kx$、$Q_K(x,u)=x^{\top}Qx+u^{\top}Ru+V_K(Ax+Bu)$、优势 $A_K(x,u)=Q_K(x,u)-V_K(x)$。
+
+\begin{kbox}
+\textbf{引理 14.6（代价差引理）}\quad 设 $K,K'$ 代价有限，$\{x'_t,u'_t\}$ 为 $K'$ 生成的轨迹（$x'_0=x$）。则
+\[
+V_{K'}(x)-V_K(x)=\sum_{t}A_K(x'_t,u'_t);
+\]
+且对任意 $x$，
+\[
+A_K(x,K'x)=2x^{\top}(K'-K)^{\top}E_Kx+x^{\top}(K'-K)^{\top}(R+B^{\top}P_KB)(K'-K)x.
+\]
+思路：第一式与性能差分引理同构——沿 $K'$ 的轨迹对 $V_K$ 做望远镜求和。第二式直接展开 $Q_K(x,K'x)-V_K(x)$，把 $K'=K+(K'-K)$ 代入并按 $(K'-K)$ 的次数整理，线性项系数恰为 $E_K$。
+
+\medskip
+\textbf{推论 14.7（“近似”光滑性）}\quad
+\[
+C(K')-C(K)=-2\Tr\big(\Sigma_{K'}(K-K')^{\top}E_K\big)+\Tr\big(\Sigma_{K'}(K-K')^{\top}(R+B^{\top}P_KB)(K-K')\big)\;(\text{式 14.8}).
+\]
+当 $K'$ 足够接近 $K$（$\Sigma_{K'}\approx\Sigma_K+O(\|K-K'\|)$）时首项行为如 $\Tr((K'-K)^{\top}\nabla C(K))$——与光滑函数的二次上界类比。
+
+\medskip
+\textbf{引理 14.8（梯度支配）}\quad 设 $K^{\star}$ 最优、$C(K)$ 有限、$\mu>0$。则
+\[
+C(K)-C(K^{\star})\le\|\Sigma_{K^{\star}}\|\,\Tr\big(E_K^{\top}(R+B^{\top}P_KB)^{-1}E_K\big)
+\le\frac{\|\Sigma_{K^{\star}}\|}{\mu^{2}\sigma_{\min}(R)}\,\Tr\big(\nabla C(K)^{\top}\nabla C(K)\big).
+\]
+思路：对优势表达式\textbf{配方}，得 $A_K(x,K'x)\ge-\Tr(xx^{\top}E_K^{\top}(R+B^{\top}P_KB)^{-1}E_K)$，且当 $K'=K-(R+B^{\top}P_KB)^{-1}E_K$（即 GN 一步）时取等（式 14.10）；再沿 $K^{\star}$ 的轨迹用代价差引理求和，出现 $\Sigma_{K^{\star}}$ 并用谱范数放缩。第二个不等式依次用 $(R+B^{\top}P_KB)^{-1}\preceq\sigma_{\min}(R)^{-1}I$、$E_K=\frac12\nabla C(K)\Sigma_K^{-1}$ 与 $\Sigma_K\succeq\E[x_0x_0^{\top}]$。
+
+\medskip
+\textbf{引理 14.9（GN 的压缩）}\quad 若 $K'=K-\eta(R+B^{\top}P_KB)^{-1}\nabla C(K)\Sigma_K^{-1}$ 且 $\eta\le1$，则
+\[
+C(K')-C(K^{\star})\le\Big(1-\frac{\eta\mu}{\|\Sigma_{K^{\star}}\|}\Big)\big(C(K)-C(K^{\star})\big).
+\]
+思路：注意 $K'=K-\eta(R+B^{\top}P_KB)^{-1}E_K$；代入推论 14.7，$\eta\le1$ 时二次项被一半的一次项吸收，剩 $-\eta\Tr(\Sigma_{K'}E_K^{\top}(R+B^{\top}P_KB)^{-1}E_K)$；用 $\Tr(AB)\ge\sigma_{\min}(A)\Tr(B)$ 与 $\sigma_{\min}(\Sigma_{K'})\ge\mu$ 下界化，最后用引理 14.8 换成 $C(K)-C(K^{\star})$。
+\end{kbox}
+
+定理 14.5 的 GN 部分随之立得：$\eta=1$ 时每步以因子 $1-\mu/\|\Sigma_{K^{\star}}\|$ 收缩。\textbf{全局收敛的机理小结}：目标虽非凸，但满足\textbf{梯度支配}（PL 型条件）——任何驻点必为全局最优；这正是第 12 章 MDP 策略梯度分析思想在 LQR 上的镜像，代价差引理对应性能差分引理，$\mu>0$ 对应初始分布的覆盖条件。
+
+\section{线性动力系统的系统级综合（SLS）}
+
+本节展示另一种\textbf{使问题变凸}的控制器参数化。设定：有限步数，$x_{t+1}=Ax_t+Bu_t+w_t$、$x_0\sim\mathcal{D}$、$w_t\sim\mathcal{N}(0,\sigma^{2}I)$；代价从二次放宽为\textbf{一般凸函数} $c(x_t,u_t)$，仍搜索时变线性控制器 $\{-K_t\}_{t=0}^{H-1}$（$u_t=-K_tx_t$），假设可控。注意代价不再二次后，Riccati 方程不再成立，线性控制器的值函数也未必是二次的；而目标关于 $\{-K_t\}$ 本身\textbf{非凸}。
+
+\paragraph{重参数化的推导。}关键观察：滚出中一旦观测到 $x_{t+1}$，就能反解出噪声 $w_t=x_{t+1}-Ax_t-Bu_t$。把 $u_t=-K_tx_t$ 沿动力学反复展开，$x_t$ 可写成 $x_0$ 与历史噪声的线性组合，于是
+\[
+u_t=M_tx_0+\sum_{\tau=0}^{t-1}M_{\tau;t}\,w_{\tau},
+\qquad
+M_t:=-K_t\prod_{\tau=1}^{t}(A-BK_{t-\tau}),\quad
+M_{\tau;t}:=-K_t\prod_{h=1}^{t-1-\tau}(A-BK_{t-h}).
+\]
+
+\begin{kbox}
+\textbf{断言 14.10}\quad 对任意线性控制器序列 $\pi=\{-K_0,\dots,-K_{H-1}\}$，存在参数化 $\tilde\pi=\{\{M_t,M_{0;t},\dots,M_{t-1;t}\}\}_{t=0}^{H-1}$，使得在任意初始化 $x_0$ 与任意噪声序列下，$\pi$ 与 $\tilde\pi$ 生成\textbf{完全相同}的状态--控制轨迹。$\tilde\pi$ 的执行方式：$u_0=M_0x_0$；每步观测 $x_t$ 后反解 $w_{t-1}$，再执行 $u_t=M_tx_0+\sum_{\tau<t}M_{\tau;t}w_{\tau}$。
+
+\medskip
+\textbf{断言 14.11（凸性）}\quad 记 $J(\tilde\pi)=\E[\sum_{t}c(x_t,u_t)]$（期望关于 $w_t$ 与 $x_0$），$c$ 为关于 $(x,u)$ 的任意凸函数。则 $J(\tilde\pi)$ 关于参数 $\{\{M_t,M_{0;t},\dots,M_{t-1;t}\}\}_{t=0}^{H-1}$ 是\textbf{凸}的。
+证明思路：固定 $x_0$ 与噪声序列。$u_t$ 按定义线性于参数；对 $x_t$ 归纳——$x_{t+1}=Ax_t+Bu_t$，两项都线性于参数，故各 $x_t,u_t$ 都是参数的\textbf{线性}函数；凸函数复合线性映射仍凸，逐时刻求和保凸，最后取期望（期望保凸）。
+\end{kbox}
+
+\paragraph{收益与代价。}该参数化明显\textbf{过参数化}（$-K_t$ 只有 $d\times k$ 个参数，新参数化约 $t\times d\times k$ 个），换来的是\textbf{凸性}：（次）梯度方法（如投影梯度下降）可收敛到全局最优；由于最优线性控制器 $\{-K^{\star}_t\}$ 有自己对应的参数化，梯度优化（对参数有界性稍加处理）能找到\textbf{至少与最优线性控制器一样好}的解。\textbf{推广}：断言可直接推广到时变的 $A_t,B_t,c_t$；还可用无悔在线凸优化推广到\textbf{情景式在线控制}——每回合对手选定有界噪声序列与凸代价 $c^{k}$，学习者提出并执行 $\tilde\pi^{k}$（代价在回合末揭示、噪声在观测状态时反解），目标是相对事后最优线性控制器的悔界为 $o(K)$；情景式设定下用经典的投影梯度下降（Zinkevich 2003）即可。
+
+\section{文献注记与延伸阅读（要点）}
+
+最优控制基础可参见 Anderson 与 Moore (1990)、Evans (2005)、Bertsekas (2017) 等标准教材。连续时间 LQR 的原始/对偶表述见 Balakrishnan 与 Vandenberghe (2003)，本章使用的离散时间对偶表述出自 Cohen 等 (2019)。高斯--牛顿、NPG 与 PG 的处理源自 Fazel 等 (2018)（NPG 与 PG 收敛率的证明见原文）。有限步数 LQR 作为局部线性动力学模型被广泛应用（Ahn 等 2007、Todorov 与 Li 2005、Tedrake 2009、Perez 等 2012）；不稳定性主要来自模型误设与 Taylor 展开精度，无限步数模型对这些问题的刻画不明显。有趣的对照：MDP 实践偏好平稳（折扣）模型（平稳策略更便于表示与学习、时间信息并入状态），而控制实践偏好有限步数非平稳模型——粗略地，参数化策略导向平稳表述，非参数化/滚出式策略（如模型预测控制的即时计算，Williams 等 2017）导向有限步数非平稳表述。\textbf{LQR 的样本复杂度与悔界}：学习 LQR 的速率见 Dean 等 (2017)、Simchowitz 等 (2018)、Mania 等 (2019)；基本分析沿线性老虎机发展出的在线回归路线（Dani 等 2008、Abbasi-Yadkori 等 2011），其中向量鞅的自归一化界为从单条轨迹估计系统矩阵 $A,B$ 提供了精确置信区间（Simchowitz 与 Foster 2020）。在线 LQR 的悔分析见 Abbasi-Yadkori 与 Szepesv\'ari (2011)、Dean 等 (2018)、Mania 等 (2019)、Cohen 等 (2019)、Simchowitz 与 Foster (2020)——值得注意的是朴素随机搜索已足以样本高效地学习 LQR，而更复杂的非线性系统预计需要策略性探索（正如 MDP 中的 UCB-VI）。\textbf{线性控制器的凸参数化}：14.5 节基于 Agarwal 等 (2019)，等价于系统级综合 SLS 参数化（Wang 等 2019）；Agarwal 等 (2019) 在无限步数在线控制中用 SLS 并归约到带记忆的在线学习。部分可观测线性系统的经典凸参数化是 Youla 参数化（Youla 等 1976），其推广见 Simchowitz 等 (2020)。此外，利用性能差分引理可精确刻画全观测对抗噪声下的最优控制策略（Foster 与 Simchowitz 2020、Goel 与 Hassibi 2020），其形式令人联想到 SLS 参数化。
+
+\vspace{1.2em}
+\begin{center}\rule{0.6\textwidth}{0.4pt}\end{center}
+{\small 说明：本文件为原书第十四章的中文\textbf{学习摘要}，由 Claude 依据上传的原书 PDF 整理，用概述性语言重述内容，并非原文的逐句翻译。原书为受版权保护的工作草稿（作者：Alekh Agarwal, Kiant\'e Brantley, Nan Jiang, Sham M. Kakade, Wen Sun），完整细节、全部证明与练习请参阅原书。}
+
+\end{document}

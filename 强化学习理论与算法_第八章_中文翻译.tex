@@ -1,0 +1,671 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.3cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{microtype,xcolor,enumitem,fancyhdr,hyperref,bookmark}
+\begin{document}\maketitle\thispagestyle{empty}
+\input{强化学习理论与算法_第八章_中文翻译_设置.tex}
+\begin{center}\begin{minipage}{0.86\textwidth}\small
+\textbf{译注：}本稿对应原书第八章（源 PDF 第 107--120 页，书内页码 95--108）。定义、定理、命题、推论、引理、算法与公式编号均依原文保留。
+\end{minipage}\end{center}\clearpage
+\setcounter{section}{7}
+
+\section{有界 Bellman 秩下的泛化}
+
+在表格型设定中，统计效率以及 UCBVI 的策略性探索来自对有限转移表的直接估计。第二章的生成模型分析和第六章的在线回合制分析都明确体现了这一思想；在后者中，乐观性驱使学习者访问不确定的状态--动作对。
+
+超越表格表示需要结构性假设。第三章研究了线性 Bellman 完备性等闭包条件下的线性函数逼近，把动态规划归约为回归；但其中简洁的可学习性结论依赖生成模型接口，因而绕开了探索问题。第七章采用更强的转移模型，使与 Bellman 相关的预测呈线性，从而得到关于特征维数多项式增长的乐观探索与遗憾保证。
+
+本章发展一种更一般的强化学习\emph{泛化}视角。我们寻找这样的条件：学习者找到近似最优策略所需的回合数由内在复杂度参数控制，而非由 $|\cS|$（有时也非由 $|\cA|$）控制。关键对象是：一个假设在另一个假设所诱导的状态分布下的\emph{平均 Bellman 误差}。若这些平均 Bellman 误差具有低秩分解，即满足\emph{Bellman 秩}条件，则在一个滚入策略下收集的轨迹数据可复用于检验多个候选假设，从而在大状态空间中得到 PAC 保证。
+
+数据接口至关重要：学习者只有回合制交互，必须通过探索获得信息丰富的数据。因此我们聚焦 PAC-RL 问题——如何只用轨迹访问，以高概率返回一个 $\epsilon$-最优策略。这通常比用模拟器规划更困难，但要求弱于遗憾：我们只需输出一个好策略，而非在线控制累积次优性。本章也会讨论 PAC 与遗憾的关系。
+
+\subsection{问题设定}
+
+考虑时域为 $H$ 的回合制有限时域 MDP，状态空间为 $\cS$，动作空间为 $\cA$，固定初始状态为 $s_0$。\footnote{推广到初始分布 $\mu$ 很直接；为简化记号，我们使用固定的 $s_0$。}奖励满足 $r_h(s,a)\in[0,1]$。对任意非平稳策略 $\pi=\{\pi_h\}_{h=0}^{H-1}$，定义第 $h$ 阶段的占用测度
+\[
+d_h^\pi(s,a):=\Prb(s_h=s,a_h=a\mid s_0,\pi,P^\star),
+\qquad d_h^\pi(s):=\sum_{a\in\cA}d_h^\pi(s,a).
+\]
+PAC-RL 的目标是：给定 $\epsilon,\delta\in(0,1)$，输出策略 $\widehat\pi$，使得以至少 $1-\delta$ 的概率有
+\[
+V_0^\star(s_0)-V_0^{\widehat\pi}(s_0)\le\epsilon.
+\]
+
+\paragraph{PAC 与遗憾.}这是一个固定置信度保证：目标是返回一个好策略，而不是控制在线累积次优性。遗憾界通常要求更精细地控制交互过程中误差的演化。与老虎机（第五章）类似，可用“先探索后承诺”方案把 PAC 保证转化为遗憾保证，得到熟悉的 $T^{2/3}$ 型次线性遗憾率。
+
+\paragraph{假设类与可实现性.}假设我们可以访问乘积假设类
+\[
+\cH=\cH_0\times\cdots\times\cH_{H-1}.
+\]
+每个 $f\in\cH$ 诱导函数 $\{Q_{h,f}\}_{h=0}^{H-1}$ 和 $\{V_{h,f}\}_{h=0}^{H-1}$，满足一致性约束
+\[
+V_{h,f}(s)=\max_{a\in\cA}Q_{h,f}(s,a)\quad\forall(h,s,f),
+\qquad V_{H,f}\equiv0.
+\]
+令 $\pi_{h,f}(s)\in\arg\max_aQ_{h,f}(s,a)$，并记 $f$ 诱导的贪心策略为
+$\pi_f=\{\pi_{h,f}\}_{h=0}^{H-1}$，平局按固定规则打破。
+
+假设 $\cH$ 是可实现的：存在 $f^\star\in\cH$，使所有 $h$ 上均有
+$Q_{h,f^\star}=Q_h^\star$；等价地，$\pi_{f^\star}$ 是最优策略。
+
+\subsection{Bellman 秩}
+
+固定阶段 $h\in\{0,\ldots,H-1\}$ 和假设 $g\in\cH$，定义一步 Bellman 残差被积函数
+\[
+\ell_h(s,a,s';g):=Q_{h,g}(s,a)-r_h(s,a)-V_{h+1,g}(s').
+\]
+
+\subsubsection{$V$-Bellman 秩}
+
+固定 $f,g\in\cH$。$g$ 在滚入策略 $\pi_f$ 下的 $V$-平均 Bellman 误差为
+\begin{equation*}
+\EV_h(f,g):=
+\E_{\substack{s\sim d_h^{\pi_f},\ a=\pi_{h,g}(s),\\s'\sim P_h^\star(\cdot\mid s,a)}}
+[\ell_h(s,a,s';g)].\tag{8.1}
+\end{equation*}
+这里状态 $s$ 来自 $\pi_f$ 诱导的分布，而动作是 $g$ 在 $s$ 处的贪心动作。由于
+$V_{h,g}(s)=Q_{h,g}(s,\pi_{h,g}(s))$，$\EV_h(f,g)$ 就是 $g$ 在 $\pi_f$ 所访问状态上的期望 $V$-Bellman 残差。
+
+\begin{definition}[$V$-Bellman 秩]
+若对每个阶段 $h$，都存在映射
+\[
+X_h:\cH\to\R^d,\qquad W_h:\cH\to\R^d
+\]
+以及常数 $B_X,B_W\ge1$，使得
+\[
+\EV_h(f,g)=\langle X_h(f),W_h(g)\rangle\quad\forall f,g\in\cH,
+\]
+且
+\[
+\sup_{f\in\cH}\|X_h(f)\|_2\le B_X,\qquad
+\sup_{g\in\cH}\|W_h(g)\|_2\le B_W,
+\]
+则称 $(\cM,\cH)$ 的 $V$-Bellman 秩至多为 $d$。
+\end{definition}
+
+\subsubsection{$Q$-Bellman 秩}
+
+$Q$ 版本在 $\pi_f$ 的完整状态--动作占用测度下对相同残差取平均：
+\begin{equation*}
+\EQ_h(f,g):=
+\E_{\substack{(s,a)\sim d_h^{\pi_f},\\s'\sim P_h^\star(\cdot\mid s,a)}}
+[\ell_h(s,a,s';g)].\tag{8.2}
+\end{equation*}
+
+\begin{definition}[$Q$-Bellman 秩]
+若对每个阶段 $h$，都存在映射 $X_h:\cH\to\R^d$、$W_h:\cH\to\R^d$ 和常数 $B_X,B_W\ge1$，使得
+\[
+\EQ_h(f,g)=\langle X_h(f),W_h(g)\rangle\quad\forall f,g\in\cH,
+\]
+且 $\sup_f\|X_h(f)\|_2\le B_X$、$\sup_g\|W_h(g)\|_2\le B_W$，则称 $(\cM,\cH)$ 的 $Q$-Bellman 秩至多为 $d$。
+\end{definition}
+
+\paragraph{平移 $W_h$ 使 $W_h(f^\star)=0$.}在可实现性下，对所有 $f,h$ 都有
+$\EV_h(f,f^\star)=\EQ_h(f,f^\star)=0$。因此，对任一定义，都可把 $W_h(g)$ 替换为
+$W_h(g)-W_h(f^\star)$，不失一般性地假设 $W_h(f^\star)=0$；$B_W$ 至多变化一个常数因子。
+
+\paragraph{为什么有两个版本.}$Q$ 版本在阶段 $h$ 是“在策略上”的，因为
+$(s_h,a_h)\sim d_h^{\pi_f}$，所以 $\EQ_h(f,g)$ 可直接由执行 $\pi_f$ 收集的数据估计。$V$ 版本则在 $\pi_f$ 访问的状态上，以 $g$ 选择的动作评估残差。若要用不依赖 $g$ 的数据估计 $\EV_h(f,g)$，通常需在时刻 $h$ 注入探索（如均匀动作）并使用重要性加权。这使一个滚入策略的数据可复用于多个候选 $g$，代价是估计误差显式依赖 $|\cA|$。
+
+\subsubsection{两个基准例子}
+
+\paragraph{上下文线性老虎机（$H=1$）：小的 $Q$-Bellman 秩.}
+令 $H=1$，初始状态从分布 $\mu$ 抽取。假设
+$\E[r(s,a)\mid s,a]=\langle\theta^\star,\phi(s,a)\rangle$，其中
+$\phi(s,a)\in\R^d$ 且 $\|\phi(s,a)\|_2\le1$。取
+\[
+\cH_0=\{Q_\theta(s,a)=\langle\theta,\phi(s,a)\rangle:\|\theta\|_2\le W\},
+\]
+并令 $V_\theta(s)=\max_aQ_\theta(s,a)$，贪心策略为 $\pi_\theta$。
+
+\begin{proposition}[上下文线性老虎机的 $Q$-Bellman 秩至多为 $d$]
+上述 $(\cM,\cH)$ 的 $Q$-Bellman 秩至多为 $d$。
+\end{proposition}
+\begin{proofcn}
+因 $H=1$，$V_{1,g}\equiv0$，故
+\[
+\EQ_0(f,g)=\E_{s\sim\mu,a=\pi_f(s)}[Q_g(s,a)-r(s,a)]
+=\E_{s\sim\mu,a=\pi_f(s)}\langle\theta_g-\theta^\star,\phi(s,a)\rangle.
+\]
+定义
+$X_0(f):=\E_{s\sim\mu,a=\pi_f(s)}[\phi(s,a)]$、
+$W_0(g):=\theta_g-\theta^\star$，则
+$\EQ_0(f,g)=\langle X_0(f),W_0(g)\rangle$。
+\end{proofcn}
+
+\paragraph{线性 Bellman 完备性：小的 $Q$-Bellman 秩.}
+采用定义 3.1 的基于价值的线性 Bellman 完备性设定。固定满足
+$\|\phi(s,a)\|_2\le1$ 的特征 $\phi:\cS\times\cA\to\R^d$，并取线性类
+\[
+\cH_h=\{Q_{h,w}(s,a)=\langle w,\phi(s,a)\rangle:
+\|w\|_2\le W,\ \|Q_{h,w}\|_\infty\le H\},
+\quad V_{h,w}(s)=\max_aQ_{h,w}(s,a).
+\]
+假设线性 Bellman 完备性成立：对每个 $h$，存在算子
+$T_h:\R^d\to\R^d$，使任意 $w,s,a$ 均满足
+\[
+T_h(w)^\top\phi(s,a)=r_h(s,a)+
+\E_{s'\sim P_h^\star(\cdot\mid s,a)}\left[\max_{a'\in\cA}w^\top\phi(s',a')\right],
+\]
+且 $\sup_{h,\|w\|_2\le W}\|T_h(w)\|_2\le W$。
+
+\begin{proposition}[线性 Bellman 完备性与 $Q$-Bellman 秩]
+在上述假设下，$(\cM,\cH)$ 的 $Q$-Bellman 秩至多为 $d$。一个有效选择是
+\begin{align*}
+X_h(f)&=\E_{(s_h,a_h)\sim d_h^{\pi_f}}[\phi(s_h,a_h)],\\
+W_h(g)&=w_{h,g}-T_h(w_{h+1,g}).
+\end{align*}
+\end{proposition}
+\begin{proofcn}
+固定 $f,g,h$。对 $(s_h,a_h)$ 条件化并用 $T_h$ 的定义，
+\begin{align*}
+\E[\ell_h(s_h,a_h,s_{h+1};g)\mid s_h,a_h]
+&=w_{h,g}^\top\phi(s_h,a_h)-r_h(s_h,a_h)
+-\E[V_{h+1,g}(s_{h+1})\mid s_h,a_h]\\
+&=(w_{h,g}-T_h(w_{h+1,g}))^\top\phi(s_h,a_h).
+\end{align*}
+再对 $(s_h,a_h)\sim d_h^{\pi_f}$ 取期望，即得
+$\EQ_h(f,g)=\langle X_h(f),W_h(g)\rangle$。
+\end{proofcn}
+
+\subsection{有界 Bellman 秩下的 PAC-RL}
+
+下面给出适用于 $Q$ 与 $V$ 两个版本的乐观消元模板，两者只在平均 Bellman 误差的估计方式上不同。
+
+\subsubsection{一致收敛原语}
+
+对数据集 $\cD=\{(s_i,a_i,s_i')\}_{i=1}^m$，记经验平均为
+\[
+\E_\cD[Z(s,a,s')]:=\frac1m\sum_{i=1}^mZ(s_i,a_i,s_i').
+\]
+
+\paragraph{估计 $\EQ_h(f,g)$.}若样本满足 $(s,a)\sim d_h^{\pi_f}$、
+$s'\sim P_h^\star(\cdot\mid s,a)$，则
+$\E_\cD[\ell_h(s,a,s';g)]$ 是 $\EQ_h(f,g)$ 的无偏估计。
+
+\paragraph{估计 $\EV_h(f,g)$.}为用不依赖 $g$ 的数据估计 $\EV_h(f,g)$，使用重要性加权损失
+\begin{equation*}
+\widetilde\ell_h^V(s,a,s';g):=
+\frac{\ind\{a=\pi_{h,g}(s)\}}{1/A}\ell_h(s,a,s';g).\tag{8.3}
+\end{equation*}
+若 $s\sim d_h^{\pi_f}$、$a\sim\Unif(\cA)$ 且
+$s'\sim P_h^\star(\cdot\mid s,a)$，则
+$\E[\widetilde\ell_h^V(s,a,s';g)]=\EV_h(f,g)$。
+
+\begin{assumption}[Bellman 误差估计的一致收敛]
+存在函数 $\egen(m,H,\delta)$，使得对任意阶段 $h$ 和 $(s,a,s')$ 上的任意分布 $\nu$，若
+$\cD=\{(s_i,a_i,s_i')\}_{i=1}^m$ 独立同分布地来自 $\nu$，则以至少 $1-\delta$ 的概率，
+\[
+\sup_{g\in\cH}\left|
+\E_\cD[\widetilde\ell(s,a,s';g)]-
+\E_{(s,a,s')\sim\nu}[\widetilde\ell(s,a,s';g)]
+\right|\le\egen(m,H,\delta),
+\]
+其中 $\widetilde\ell$ 在 $Q$ 版本中为 $\ell_h(\cdot;g)$，在 $V$ 版本中为
+$\widetilde\ell_h^V(\cdot;g)$。
+\end{assumption}
+附录 A.6.2 给出了两种 $\widetilde\ell$ 对应的显式 $\egen$ 界。
+
+\subsubsection{算法：Bellman 秩乐观消元}
+
+\algobox{算法 8\quad Bellman 秩乐观消元（$Q/V$ 版本）}{
+\textbf{输入：}迭代次数 $T$，批量大小 $m$，半径 $R$，模式 $\mode\in\{Q,V\}$。
+\begin{enumerate}[label=\arabic*:,leftmargin=2em]
+\item 对 $t=0,1,\ldots,T-1$：
+\begin{enumerate}[label=(\alph*),leftmargin=2em]
+\item 选择
+\[
+f_t\in\arg\max_{g\in\cH}V_{0,g}(s_0)
+\quad\text{s.t.}\quad
+\sum_{i=0}^{t-1}(\Ehat_{i,h}(g))^2\le R^2,\quad h=0,\ldots,H-1,
+\]
+其中 $\Ehat_{i,h}(g):=\E_{\cD_{i,h}}[\widetilde\ell(s,a,s';g)]$，$\widetilde\ell$ 依模式选取。
+\item 对每个 $h=0,\ldots,H-1$，用 $\pi_{f_t}$ 滚入至时刻 $h$，得到
+$s_j\sim d_h^{\pi_{f_t}}$，并收集
+$\cD_{t,h}=\{(s_j,a_j,s_j')\}_{j=1}^m$，其中
+\[
+a_j=\begin{cases}\pi_{h,f_t}(s_j),&\mode=Q,\\
+\Unif(\cA),&\mode=V,
+\end{cases}
+\qquad s_j'\sim P_h^\star(\cdot\mid s_j,a_j).
+\]
+\end{enumerate}
+\item 令
+$\widehat t\in\arg\min_{t\in\{0,\ldots,T-1\}}
+\sum_{h=0}^{H-1}|\Ehat_{t,h}(f_t)|$。
+\item 输出 $\widehat\pi:=\pi_{f_{\widehat t}}$。
+\end{enumerate}}
+
+算法 8 维护与此前所有 Bellman 误差检验一致的假设集。第 $t$ 次迭代选择一个\emph{乐观}假设 $f_t$：在每个阶段的历史批次上，关于 $g$ 的估计 Bellman 误差平方和不超过阈值，同时最大化预测值 $V_{0,g}(s_0)$。随后用 $\pi_{f_t}$ 滚入，在各阶段生成新转移样本批次并重复。
+
+$Q$ 与 $V$ 模式唯一的区别，是如何无偏估计阶段 $h$ 的平均 Bellman 误差。$Q$ 版本采用在策略动作 $a_h=\pi_{h,f_t}(s_h)$；$V$ 版本在阶段 $h$ 注入均匀动作并使用式 (8.3) 的重要性加权损失，从而可以用动作选择不依赖 $g$ 的数据检验许多候选 $g$。
+
+\subsubsection{主要 PAC 保证}
+
+\begin{theorem}[有界 Bellman 秩下的 PAC-RL]
+固定 $\mode\in\{Q,V\}$。假设可实现性成立，且 $(\cM,\cH)$ 在相应意义下的 Bellman 秩至多为 $d$：$\mode=Q$ 时为 $Q$-Bellman 秩，$\mode=V$ 时为 $V$-Bellman 秩，范数界为 $B_X,B_W$。以批量大小 $m$ 运行算法 8，并定义
+\[
+\egen:=\egen\!\left(m,H,\frac{\delta}{TH}\right).
+\]
+取
+\[
+T:=\left\lceil cHd\ln\!\left(eHd\left(\frac{B_X^2B_W^2}{\egen^2}+1\right)\right)\right\rceil,
+\qquad R:=\sqrt T\,\egen,
+\]
+其中 $c>0$ 为普适常数。则以至少 $1-\delta$ 的概率，输出策略 $\widehat\pi$ 满足
+\[
+V_0^\star(s_0)-V_0^{\widehat\pi}(s_0)
+\le C\egen\sqrt{dH^3\ln\!\left(eHd\left(\frac{B_X^2B_W^2}{\egen^2}+1\right)\right)},
+\]
+其中 $C>0$ 为普适常数。
+\end{theorem}
+
+\paragraph{$|\cA|$ 依赖从何而来.}定理用 $\egen$ 表述。$Q$ 模式下，在常用的 $Q_{h,g}$ 值域假设下，损失 $\widetilde\ell=\ell_h$ 一致地为 $O(H)$ 有界，因此标准集中界不会显式引入 $|\cA|$。$V$ 模式下，$\widetilde\ell=\widetilde\ell_h^V$ 含大小为 $A$ 的重要性权重，故 $\egen$ 通常与 $A$ 线性增长。
+
+\subsubsection{具体实例化}
+
+\begin{corollary}[有限假设类]
+假设 $|\cH|<\infty$，且对所有 $h,g$ 有 $\|Q_{h,g}\|_\infty\le H$。固定 $T,m$，以失败概率 $\delta/(TH)$ 应用引理 A.18，则可取
+\[
+\egen\le3H\sqrt{\frac{2\ln(2|\cH|TH/\delta)}m}\quad(\mode=Q),
+\]
+以及
+\[
+\egen\le3AH\sqrt{\frac{2\ln(2|\cH|TH/\delta)}m}\quad(\mode=V).
+\]
+把它们代入定理 8.6，并选择 $m$ 使右侧不超过 $\epsilon$，即可得到显式 PAC 保证。
+\end{corollary}
+
+\paragraph{超越有限类.}对无限假设类，可用标准复杂度度量替代有限类并集界，例如覆盖数、VC 型维数或 Rademacher 复杂度。附录 A.6.2 给出了线性 $Q$ 类的一个覆盖数实例化，下面及下一节会使用它。
+
+\paragraph{线性 Bellman 完备性.}在线性 Bellman 完备性设定中（第三章），一步 Bellman 残差可写成 $d$ 维特征向量的线性泛函。命题 8.4 说明这蕴含有界 $Q$-Bellman 秩。因此，算法 8 可仅用轨迹访问为线性 Bellman 完备性给出 PAC 保证，补充此前生成模型接口下的保证。
+
+\begin{corollary}[线性 Bellman 完备性]
+考虑命题 8.4 的线性 Bellman 完备性设定，特征维数为 $d$，权重界为 $W$。令 $\cH$ 为相应逐阶段线性类的乘积，并以 $\mode=Q$ 运行算法 8。则 $(\cM,\cH)$ 的 $Q$-Bellman 秩至多为 $d$，且引理 A.19 给出
+\[
+\egen\le3H\sqrt{\frac{2d\ln(1+4Wm)+\ln(TH/\delta)}m}.
+\]
+存在 $m,T$ 的选择，使定理 8.6 以至少 $1-\delta$ 的概率保证
+$V_0^\star(s_0)-V_0^{\widehat\pi}(s_0)\le\epsilon$，其中
+\[
+m=\widetilde O\!\left(\frac{d^2H^5}{\epsilon^2}\right),
+\qquad T=\widetilde O(Hd).
+\]
+$\widetilde O$ 隐去关于 $(H,d,W,1/\epsilon,1/\delta)$ 的对数因子。因此样本复杂度关于 $(H,d,1/\epsilon)$ 为多项式，且不依赖 $|\cS|$。
+\end{corollary}
+
+按算法 8 的写法，每个阶段收集 $m$ 次独立滚入，共需 $O(mHT)$ 条长度至多为 $H$ 的轨迹。在 $Q$ 模式中，可以用 $\pi_{f_t}$ 的同一批 $m$ 个完整回合构造所有
+$\{\cD_{t,h}\}_{h=0}^{H-1}$，把交互成本降为 $O(mT)$ 个完整回合。
+
+\subsection{模型动物园：更多有界 Bellman 秩实例}
+
+定理 8.6 把两个要素转化为 PAC-RL 保证：平均 Bellman 误差的低秩分解，以及相应经验损失的一致收敛界。本节聚焦第一个要素，列出若干蕴含有界 Bellman 秩的结构性假设。要得到显式轨迹／样本复杂度，只需代入附录 A.6.2 中合适的 $\egen(m,H,\delta)$ 界。特别地，附录给出了无限线性类的覆盖数界，以及候选表示并集所带来的 $\log|\Phi|$ 开销；后者是下面特征选择推论的基本机制。
+
+\subsubsection{线性 $Q^\star$ 与线性 $V^\star$（受限的一致类）}
+
+假设存在已知特征映射 $\phi:\cS\times\cA\to\R^d$ 和
+$\psi:\cS\to\R^d$，满足 $\sup_{s,a}\|\phi(s,a)\|_2\le1$、
+$\sup_s\|\psi(s)\|_2\le1$，且对每个 $h$，
+\[
+Q_h^\star(s,a)=\langle\theta_h^\star,\phi(s,a)\rangle,
+\qquad V_h^\star(s)=\langle w_h^\star,\psi(s)\rangle.
+\]
+把假设类限制为内部一致的参数对 $(\theta_h,w_h)$：
+\[
+\cH_h=\left\{(\theta,w):\|\theta\|_2\le W_1,\ \|w\|_2\le W_2,\ 
+\max_a\langle\theta,\phi(s,a)\rangle=\langle w,\psi(s)\rangle\ \forall s\right\}.
+\]
+
+\begin{proposition}[线性 $Q^\star$ 与 $V^\star$ 蕴含有界 $Q$-Bellman 秩]
+在上述假设下，$(\cM,\cH)$ 的 $Q$-Bellman 秩至多为 $2d$。
+\end{proposition}
+\begin{proofcn}
+固定 $f,g,h$，把 $g$ 的参数写成 $(\theta_h,w_{h+1})$。利用
+$Q_h^\star(s,a)=r_h(s,a)+\E[V_{h+1}^\star(s_{h+1})\mid s_h=s,a_h=a]$，
+\begin{align*}
+\EQ_h(f,g)=\E_{(s,a)\sim d_h^{\pi_f}}\bigl[&
+\langle\theta_h-\theta_h^\star,\phi(s,a)\rangle\\
+&+\langle w_{h+1}-w_{h+1}^\star,
+\E[\psi(s_{h+1})\mid s_h=s,a_h=a]\rangle\bigr]\\
+&=\langle u_g,z_f\rangle,
+\end{align*}
+其中
+\[
+u_g:=\begin{bmatrix}\theta_h-\theta_h^\star\\w_{h+1}-w_{h+1}^\star\end{bmatrix},
+\qquad
+z_f:=\E_{(s,a)\sim d_h^{\pi_f}}
+\begin{bmatrix}\phi(s,a)\\
+\E[\psi(s_{h+1})\mid s_h=s,a_h=a]\end{bmatrix}.
+\]
+\end{proofcn}
+
+结合命题 8.9、定理 8.6 和引理 A.19 的线性类一致收敛界，可得到关于
+$(d,H,1/\epsilon)$ 多项式增长的 PAC 样本复杂度（忽略对数因子）；代数细节从略。
+
+\subsubsection{$Q^\star$-状态抽象}
+
+假设存在抽象映射 $\xi:\cS\to\cZ$，其中 $|\cZ|\ll|\cS|$，使对所有 $h$，
+\[
+\xi(s)=\xi(s')\Rightarrow Q_h^\star(s,a)=Q_h^\star(s',a)\ \forall a,
+\qquad V_h^\star(s)=V_h^\star(s').
+\]
+以 $\cZ$ 上的独热特征表示 $V$、以 $\cZ\times\cA$ 上的独热特征表示 $Q$，即可把它看作命题 8.9 的特例。因此相关复杂度参数依赖 $|\cZ|$ 而非 $|\cS|$。
+
+\subsubsection{低占用结构}
+
+\begin{proposition}[低状态--动作占用蕴含有界 $Q$-Bellman 秩]
+假设对每个阶段 $h$，存在映射 $\beta_h:\cH\to\R^d$ 和
+$\psi_h:\cS\times\cA\to\R^d$，使对所有 $f\in\cH$，
+$d_h^{\pi_f}(s,a)=\langle\beta_h(f),\psi_h(s,a)\rangle$。则任意可实现的 $\cH$ 的 $Q$-Bellman 秩至多为 $d$。
+\end{proposition}
+\begin{proofcn}
+对任意 $f,g$，
+\[
+\EQ_h(f,g)=\sum_{s,a}d_h^{\pi_f}(s,a)\E[\ell_h(s,a,s';g)\mid s,a]
+=\left\langle\beta_h(f),\sum_{s,a}\psi_h(s,a)\E[\ell_h(s,a,s';g)\mid s,a]\right\rangle.
+\]
+\end{proofcn}
+
+\begin{proposition}[低状态占用蕴含有界 $V$-Bellman 秩]
+假设对每个 $h$，存在 $\beta_h:\cH\to\R^d$ 和
+$\psi_h:\cS\to\R^d$，使
+$d_h^{\pi_f}(s)=\langle\beta_h(f),\psi_h(s)\rangle$。则任意可实现的 $\cH$ 的 $V$-Bellman 秩至多为 $d$。
+\end{proposition}
+\begin{proofcn}
+\[
+\EV_h(f,g)=\sum_s d_h^{\pi_f}(s)
+\E[\ell_h(s,\pi_{h,g}(s),s';g)\mid s]
+=\left\langle\beta_h(f),\sum_s\psi_h(s)
+\E[\ell_h(s,\pi_{h,g}(s),s';g)\mid s]\right\rangle.
+\]
+\end{proofcn}
+
+若滚入占用族 $\{d_h^{\pi_f}:f\in\cH\}$ 位于低维线性张成空间中，则定理 8.6 给出的 PAC 保证由该维数控制。统计项则由针对假设类 $\cH$ 选择的适当 $\egen$ 界决定。
+
+\subsubsection{低秩转移与表示学习}
+
+假设存在未知映射 $\mu_h^\star:\cS\to\R^d$、
+$\phi_h^\star:\cS\times\cA\to\R^d$，使得
+\[
+P_h^\star(s'\mid s,a)=\langle\mu_h^\star(s'),\phi_h^\star(s,a)\rangle,
+\qquad \sup_{s,a}\|\phi_h^\star(s,a)\|_2\le1.
+\]
+另作温和归一化假设：存在 $B_\mu\ge1$，使所有有界
+$f:\cS\to\R$ 和所有 $h$ 均满足
+\[
+\left\|\sum_{s\in\cS}\mu_h^\star(s)f(s)\right\|_2
+\le B_\mu\|f\|_\infty.
+\]
+
+\begin{proposition}[低秩转移蕴含有界 $V$-Bellman 秩]
+假设上述低秩转移分解成立，且对所有 $h,g\in\cH$ 均有
+$\|Q_{h,g}\|_\infty\le H$，从而 $\|V_{h,g}\|_\infty\le H$。则
+$(\cM,\cH)$ 的 $V$-Bellman 秩至多为 $d$。可选择满足
+$\sup_f\|X_h(f)\|_2\le1$、$\sup_g\|W_h(g)\|_2\le B_\mu H$ 的分解。
+\end{proposition}
+\begin{proofcn}
+固定 $h,f,g$。当 $h=0$ 时，滚入状态恒为 $s_0$，故 $\EV_0(f,g)$ 只依赖 $g$。任取固定单位向量 $u\in\R^d$，令
+$X_0(\cdot)\equiv u$、$W_0(g):=\EV_0(\cdot,g)u$，则结论成立且
+$\|W_0(g)\|_2\le H$。
+
+现在设 $h\ge1$，定义
+\[
+X_h(f):=\E_{(s,a)\sim d_{h-1}^{\pi_f}}[\phi_{h-1}^\star(s,a)]\in\R^d,
+\]
+故 $\|X_h(f)\|_2\le1$。令 $p_h^{\pi_f}$ 为 $\pi_f$ 在阶段 $h$ 的状态分布。由低秩分解和占用定义，
+\begin{align*}
+p_h^{\pi_f}(s)
+&=\sum_{s',a'}d_{h-1}^{\pi_f}(s',a')P_{h-1}^\star(s\mid s',a')\\
+&=\left\langle\mu_{h-1}^\star(s),
+\E_{(s',a')\sim d_{h-1}^{\pi_f}}[\phi_{h-1}^\star(s',a')]\right\rangle
+=\langle\mu_{h-1}^\star(s),X_h(f)\rangle.
+\end{align*}
+定义 $g$ 在阶段 $h$ 的逐状态期望残差
+\[
+b_h(s;g):=\E_{\substack{a=\pi_{h,g}(s),\\s'\sim P_h^\star(\cdot\mid s,a)}}
+[\ell_h(s,a,s';g)].
+\]
+由值域假设，$\|b_h(\cdot;g)\|_\infty\le H$。于是
+\begin{align*}
+\EV_h(f,g)
+&=\sum_s p_h^{\pi_f}(s)b_h(s;g)
+=\left\langle X_h(f),\sum_s\mu_{h-1}^\star(s)b_h(s;g)\right\rangle.
+\end{align*}
+定义 $W_h(g):=\sum_s\mu_{h-1}^\star(s)b_h(s;g)$，则得到所需分解；归一化假设进一步给出
+$\|W_h(g)\|_2\le B_\mu H$。
+\end{proofcn}
+
+\paragraph{为何这暗示表示学习.}命题 8.12 表明，即使特征映射 $\phi_h^\star$ 未知，潜在低维转移结构仍可产生有界 Bellman 秩。若学习者在候选表示族 $\Phi$ 中搜索，Bellman 秩仍可为 $d$，而一致收敛只需付出 $\log|\Phi|$ 的统计开销（引理 A.20）；这正是稀疏特征选择背后的基本机制。
+
+\subsubsection{稀疏线性 MDP 与特征选择}
+
+稀疏线性 MDP 是低秩模型的特例：环境特征映射
+$\phi:\cS\times\cA\to\R^D$ 已知，但只有一个未知坐标子集真正相关。令
+$K^\star\subset[D]$ 为未知支撑集，$|K^\star|=s\ll D$，并以
+$\phi_K(s,a)\in\R^s$ 表示坐标限制。假设真实转移在这些坐标中具有秩 $s$ 的分解。由命题 8.12，$V$-Bellman 秩参数为 $d=s$（忽略归一化常数 $B_\mu$）。
+
+若 $K^\star$ 未知，可对候选支撑集 $K$ 取并。Bellman 秩由潜在维数 $s$ 控制，而统计项仅通过并集界中的 $\log|\Phi|$ 依赖候选族。
+
+\begin{corollary}[特征选择：关于 $s$ 为多项式，关于 $D$ 为多对数]
+固定 $s\in\{1,\ldots,D\}$ 以及候选支撑集的有限族
+$\Phi\subseteq\{K\subset[D]:|K|=s\}$。对每个 $K\in\Phi$，令
+$\cH(\phi_K)$ 为附录中的逐阶段线性 $Q$ 类，并取并集
+$\cH:=\bigcup_{K\in\Phi}\cH(\phi_K)$。
+
+假设可实现性成立，且 $(\cM,\cH)$ 的 $V$-Bellman 秩至多为 $s$，范数界为 $B_X,B_W$；以 $\mode=V$ 运行算法 8。则 $\egen$ 对 $\Phi$ 的依赖仅通过 $\ln|\Phi|$（引理 A.20）。特别地，当 $\Phi$ 包含 $[D]$ 的所有 $s$ 元子集时，
+$\ln|\Phi|\le s\ln(eD/s)$，所以所得 PAC 样本复杂度关于 $s$ 为多项式、关于 $D$ 为多对数（此外还包含关于 $H,A,1/\epsilon,1/\delta$ 的对数因子）。
+\end{corollary}
+\begin{proofcn}
+引理 A.20 对并集类 $\cH$ 给出的 $\egen(m,H,\delta)$ 界，相当于把
+$\ln(1/\delta)$ 替换为 $\ln(|\Phi|/\delta)$。代入定理 8.6，即得候选族仅通过
+$\ln|\Phi|$ 进入的 PAC 界。对
+$\Phi=\{K\subset[D]:|K|=s\}$，使用
+\[
+\ln|\Phi|=\ln\binom Ds\le s\ln(eD/s).
+\]
+\end{proofcn}
+
+\subsection{分析}
+
+下面证明定理 8.6。固定 $\mode\in\{Q,V\}$。对每个 $h$，令
+$\widetilde\ell_h(\cdot;g)$ 表示约束与数据收集中使用的损失：$Q$ 模式下为
+$\ell_h$，$V$ 模式下为 $\widetilde\ell_h^V$。
+
+第 $t$ 次迭代、阶段 $h$，算法用 $\pi_{f_t}$ 滚入至时刻 $h$，再按依赖模式的规则选择动作，收集独立同分布批次
+$\cD_{t,h}=\{(s_i,a_i,s_i')\}_{i=1}^m$。定义
+\[
+\Ehat_{t,h}(g):=\E_{\cD_{t,h}}[\widetilde\ell_h(s,a,s';g)]
+=\frac1m\sum_{i=1}^m\widetilde\ell_h(s_i,a_i,s_i';g).
+\]
+由构造以及 $V$ 情形的重要性加权恒等式，
+\[
+\E[\Ehat_{t,h}(g)\mid\cH_{<t}]=\cE_h^{\mode}(f_t,g),
+\]
+其中 $\cE_h^{\mode}$ 在 $Q$ 模式下表示 $\EQ_h$，在 $V$ 模式下表示 $\EV_h$。
+
+\begin{lemma}[一致估计事件]
+令 $\egen:=\egen(m,H,\delta/(TH))$。以至少 $1-\delta$ 的概率，对所有
+$t\in\{0,\ldots,T-1\}$、$h\in\{0,\ldots,H-1\}$ 和 $g\in\cH$，同时有
+\[
+|\Ehat_{t,h}(g)-\cE_h^{\mode}(f_t,g)|\le\egen.
+\]
+\end{lemma}
+\begin{proofcn}
+给定 $\cH_{<t}$，$\cD_{t,h}$ 是某个 $(s,a,s')$ 分布 $\nu_{t,h}$ 下的独立同分布样本。以失败概率 $\delta/(TH)$ 应用假设 8.5，得到固定 $(t,h)$ 的结论；再对 $t,h$ 取并集界。
+\end{proofcn}
+
+下文以引理 8.14 的事件发生为条件，并采用标准平移，使所有 $h$ 上均有
+$W_h(f^\star)=0$，把常数因子的变化吸收到 $B_W$ 中。
+
+\begin{lemma}[可行性与乐观性]
+在引理 8.14 的事件上，若 $R=\sqrt T\egen$，则 $f^\star$ 在每次迭代 $t$ 都可行，因而
+$V_{0,f_t}(s_0)\ge V_0^\star(s_0)$。
+\end{lemma}
+\begin{proofcn}
+固定 $t,h$。可实现性蕴含 $Q_{h,f^\star}=Q_h^\star$、
+$V_{h+1,f^\star}=V_{h+1}^\star$，故对任意 $(s,a)$，
+\[
+\E_{s'\sim P_h^\star(\cdot\mid s,a)}[\ell_h(s,a,s';f^\star)]
+=Q_h^\star(s,a)-r_h(s,a)-\E[V_{h+1}^\star(s')]=0.
+\]
+于是对每个滚入 $f$，$Q,V$ 两种模式下均有
+$\cE_h^{\mode}(f,f^\star)=0$。由引理 8.14，所有 $i<t$ 上均有
+$|\Ehat_{i,h}(f^\star)|\le\egen$，因此
+\[
+\sum_{i=0}^{t-1}(\Ehat_{i,h}(f^\star))^2
+\le t\egen^2\le T\egen^2=R^2.
+\]
+故 $f^\star$ 在第 $t$ 次迭代可行。由于 $f_t$ 在可行集中最大化
+$V_{0,g}(s_0)$，且 $V_{0,f^\star}(s_0)=V_0^\star(s_0)$，结论成立。
+\end{proofcn}
+
+\begin{lemma}[通过自身 Bellman 误差控制性能]
+对每个 $t$，
+\[
+V_0^\star(s_0)-V_0^{\pi_{f_t}}(s_0)
+\le\sum_{h=0}^{H-1}|\cE_h^{\mode}(f_t,f_t)|
+=\sum_{h=0}^{H-1}|\langle X_h(f_t),W_h(f_t)\rangle|.
+\]
+\end{lemma}
+\begin{proofcn}
+由引理 8.15，$V_0^\star(s_0)\le V_{0,f_t}(s_0)$，故左侧至多为
+$V_{0,f_t}(s_0)-V_0^{\pi_{f_t}}(s_0)$。令
+$(s_h,a_h)_{h=0}^{H-1}$ 为在真实 MDP 中执行 $\pi_{f_t}$ 的轨迹。因为
+$a_h=\pi_{h,f_t}(s_h)$ 且
+$V_{h,f_t}(s_h)=Q_{h,f_t}(s_h,a_h)$，
+\[
+V_{0,f_t}(s_0)-\sum_{h=0}^{H-1}r_h(s_h,a_h)
+=\sum_{h=0}^{H-1}\bigl(Q_{h,f_t}(s_h,a_h)-r_h(s_h,a_h)-V_{h+1,f_t}(s_{h+1})\bigr).
+\]
+对轨迹取期望，得到
+\[
+V_{0,f_t}(s_0)-V_0^{\pi_{f_t}}(s_0)
+=\sum_{h=0}^{H-1}\E[\ell_h(s_h,a_h,s_{h+1};f_t)]
+=\sum_{h=0}^{H-1}\cE_h^{\mode}(f_t,f_t),
+\]
+进而可取绝对值。最后由 Bellman 秩分解得到等式。
+\end{proofcn}
+
+\begin{proofcn}[定理 8.6]
+固定正则化参数 $\lambda>0$（最后选择），对每个阶段定义
+\[
+\Sigma_{t,h}:=\lambda I+\sum_{i=0}^{t-1}X_h(f_i)X_h(f_i)^\top,
+\qquad\Sigma_{0,h}=\lambda I.
+\]
+先控制 $\|W_h(f_t)\|_{\Sigma_{t,h}}$。因 $f_t$ 可行，
+$\sum_{i<t}(\Ehat_{i,h}(f_t))^2\le R^2$。在好事件上，对每个 $i<t$，
+\[
+|\langle X_h(f_i),W_h(f_t)\rangle|
+=|\cE_h^{\mode}(f_i,f_t)|
+\le|\Ehat_{i,h}(f_t)|+\egen.
+\]
+因此
+\[
+\sum_{i<t}\langle X_h(f_i),W_h(f_t)\rangle^2
+\le2R^2+2T\egen^2=4T\egen^2,
+\]
+并有
+\begin{equation*}
+\|W_h(f_t)\|_{\Sigma_{t,h}}^2
+\le\lambda B_W^2+4T\egen^2.\tag{8.4}
+\end{equation*}
+
+下面控制 $\|X_h(f_t)\|_{\Sigma_{t,h}^{-1}}$。对固定 $h$，矩阵行列式引理给出
+\[
+\det(\Sigma_{t+1,h})=\det(\Sigma_{t,h})
+\bigl(1+\|X_h(f_t)\|_{\Sigma_{t,h}^{-1}}^2\bigr),
+\]
+故
+\[
+\sum_{t=0}^{T-1}\ln\bigl(1+\|X_h(f_t)\|_{\Sigma_{t,h}^{-1}}^2\bigr)
+=\ln\frac{\det(\Sigma_{T,h})}{\det(\lambda I)}.
+\]
+由 $\|X_h(f_t)\|_2\le B_X$，
+$\operatorname{tr}(\Sigma_{T,h})\le d\lambda+TB_X^2$。再用半正定矩阵的
+$\det(M)\le(\operatorname{tr}(M)/d)^d$，得到
+\[
+\ln\frac{\det(\Sigma_{T,h})}{\det(\lambda I)}
+\le d\ln\!\left(1+\frac{TB_X^2}{d\lambda}\right).
+\]
+对 $h$ 求和并对 $t$ 平均，存在 $t^\star\in\{0,\ldots,T-1\}$，使
+\[
+\sum_{h=0}^{H-1}\ln\bigl(1+\|X_h(f_{t^\star})\|_{\Sigma_{t^\star,h}^{-1}}^2\bigr)
+\le\frac{Hd}{T}\ln\!\left(1+\frac{TB_X^2}{d\lambda}\right).
+\]
+各项非负，因此对每个 $h$，
+\begin{equation*}
+\|X_h(f_{t^\star})\|_{\Sigma_{t^\star,h}^{-1}}^2
+\le\exp\!\left(\frac{Hd}{T}\ln\!\left(1+\frac{TB_X^2}{d\lambda}\right)\right)-1.
+\tag{8.5}
+\end{equation*}
+
+由引理 8.16、Cauchy--Schwarz 不等式及式 (8.4)--(8.5)，
+\begin{align*}
+V_0^\star(s_0)-V_0^{\pi_{f_{t^\star}}}(s_0)
+&\le\sum_{h=0}^{H-1}
+\|X_h(f_{t^\star})\|_{\Sigma_{t^\star,h}^{-1}}
+\|W_h(f_{t^\star})\|_{\Sigma_{t^\star,h}}\\
+&\le H\sqrt{\lambda B_W^2+4T\egen^2}
+\sqrt{\exp\!\left(\frac{Hd}{T}\ln\!\left(1+\frac{TB_X^2}{d\lambda}\right)\right)-1}.
+\end{align*}
+
+现在选择
+\[
+\lambda:=\frac{B_X^2}{B_X^2B_W^2/\egen^2+1},\qquad
+L:=\ln\!\left(eHd\left(\frac{B_X^2B_W^2}{\egen^2}+1\right)\right),
+\qquad T:=\lceil cHdL\rceil,
+\]
+其中 $c>0$ 是足够大的普适常数。此时 $\lambda B_W^2\le\egen^2$，且因
+$T\asymp HdL$，
+\[
+\ln\!\left(1+\frac{TB_X^2}{d\lambda}\right)
+=\ln\!\left(1+\frac Td\left(\frac{B_X^2B_W^2}{\egen^2}+1\right)\right)
+\le L+\ln(3cL),
+\]
+所以当 $c$ 足够大时，
+\[
+\frac{Hd}{T}\ln\!\left(1+\frac{TB_X^2}{d\lambda}\right)\le1.
+\]
+利用 $x\in[0,1]$ 时 $e^x-1\le2x$，得到
+\[
+V_0^\star(s_0)-V_0^{\pi_{f_{t^\star}}}(s_0)
+\le C_0\egen\sqrt{dH^3L},
+\]
+其中 $C_0>0$ 为普适常数。
+
+最后选择输出迭代量。算法返回 $\widehat\pi=\pi_{f_{\widehat t}}$，其中
+$\widehat t$ 最小化 $\sum_h|\Ehat_{t,h}(f_t)|$。在好事件上，对每个 $t,h$，
+\[
+|\cE_h^{\mode}(f_t,f_t)|\le|\Ehat_{t,h}(f_t)|+\egen,
+\qquad
+|\Ehat_{t,h}(f_t)|\le|\cE_h^{\mode}(f_t,f_t)|+\egen.
+\]
+因此
+\begin{align*}
+\sum_h|\cE_h^{\mode}(f_{\widehat t},f_{\widehat t})|
+&\le\sum_h|\Ehat_{\widehat t,h}(f_{\widehat t})|+H\egen\\
+&\le\sum_h|\Ehat_{t^\star,h}(f_{t^\star})|+H\egen\\
+&\le\sum_h|\cE_h^{\mode}(f_{t^\star},f_{t^\star})|+2H\egen.
+\end{align*}
+结合引理 8.16 和 $t^\star$ 的界，
+\[
+V_0^\star(s_0)-V_0^{\widehat\pi}(s_0)
+\le C_0\egen\sqrt{dH^3L}+2H\egen.
+\]
+由于 $L\ge1$、$d\ge1$，加性项被主导项在常数因子意义下控制，得到定理结论。
+\end{proofcn}
+
+\subsection{文献评注与延伸阅读}
+
+Bellman 秩由 Jiang 等（2017）提出，作为一种结构性条件，使一个策略下收集的数据可以复用于检验多个候选价值函数。最初形式对应本章的 $V$ 版本。后续研究澄清了两个自然变体：平均 Bellman 误差可以定义在滚入策略的状态--动作占用下（$Q$ 版本），也可以定义在滚入状态与被检验假设的贪心动作配对下（$V$ 版本）；见 Du 等（2021）、Jin 等（2021）。本章聚焦返回单个近似最优策略的 PAC-RL 保证。遗憾保证更微妙，特别是 $V$ 版本，因为估计 $\EV_h(f,g)$ 通常需要显式探索或重要性加权，而不能纯粹在策略上估计。Dong 等（2020）在 $V$-Bellman 秩型假设下，用精细采样和消元过程取得 $\widetilde O(\sqrt T)$ 遗憾。$Q$ 版本的在策略估计允许更直接的乐观算法；Jin 等（2021）在该框架下证明了 $\widetilde O(\sqrt T)$ 遗憾。Zanette 等（2020）更早给出了线性 Bellman 完备性下的相关遗憾界。
+
+Du 等（2021）的双线性类框架与此密切相关。双线性类可看作 Bellman 秩的自然推广，通过平均 Bellman 误差的低秩分解统一许多低复杂度模型。本章虽未定义完整双线性类，但 $Q$ 与 $V$-Bellman 秩定义遵循 Du 等（2021）和 Jin 等（2021）强调的变体，许多例子取自 Jiang 等（2017）与 Du 等（2021）。后者的分析也启发了本章 PAC 证明中的椭圆势函数论证。
+
+另一复杂度度量是 Russo 和 Van Roy（2013）为老虎机提出的 Eluder 维数，后被推广到强化学习，例如 Osband 和 Roy（2014）、Wang 等（2020b）、Ayoub 等（2020a）、Jin 等（2021）。Bellman--Eluder 维数与双线性秩型条件不同。概略而言，双线性秩往往容易在标准参数模型中验证，并覆盖许多已知统计高效的 RL 设定；Bellman--Eluder 维数则通过量化学习者排除假设的速度，以另一种方式控制探索。详见 Jin 等（2021）。双线性类还包含见证秩型条件（Sun 等，2019a），从而覆盖因子化 MDP（Kearns 和 Koller，1999）等模型；关于 Bellman 秩或 Bellman--Eluder 维数可比双线性秩度量指数级更大的分离结果，见 Du 等（2021）。
+
+关于本章强调的特例：低秩模型中的特征选择与表示学习已见 Jiang 等（2017）。后续工作发展了预言机高效方法并细化统计保证，见 Agarwal 等（2020b）、Uehara 等（2021）；Modi 等（2021）还研究了无模型方法。稀疏线性 MDP 由 Hao 等（2021）提出。线性混合模型由 Modi 等（2020a）、Ayoub 等（2020a）、Zhou 等（2021b,a）提出并分析。线性 $Q^\star$--$V^\star$ 模型和低占用模型明确出现于 Du 等（2021）。
+
+最后，Foster 等（2023）从交互式学习的渐近极小极大视角出发，提出\emph{决策--估计系数}（DEC）：该复杂度度量通过 Le Cam 意义下的统计估计刻画，并被证明在该渐近意义下是样本高效交互式学习的充分必要条件。
+
+\vfill\begin{center}\small\color{gray}—— 第八章完 ——\end{center}
+\end{document}

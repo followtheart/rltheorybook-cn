@@ -1,0 +1,255 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\begin{document}
+\input{第一章导读_马尔可夫决策过程_设置.tex}
+\maketitle
+\vspace{-2.5em}
+
+\begin{kbox}
+本导读按原章节结构，用概述性语言系统梳理第一章的全部核心内容：折扣 MDP 与有限步数 MDP 的定义、贝尔曼一致性方程与最优方程、值迭代/策略迭代/线性规划三类规划算法及其计算复杂性、常见采样模型，以及优势函数与性能差分引理。定理以要点形式给出，证明只保留思路概要；完整证明与细节请对照原书。
+\end{kbox}
+
+\section{折扣（无限步数）马尔可夫决策过程}
+
+强化学习中智能体与环境的交互通常用一个无限步数折扣 MDP 刻画，记为六元组 $M=(\bS,\bA,P,r,\gamma,\mu)$：
+\begin{itemize}
+\item \textbf{状态空间} $\bS$：可有限或无限（书中为数学上的方便假设有限或可数无限）；
+\item \textbf{动作空间} $\bA$：为方便假设有限；
+\item \textbf{转移函数} $P:\bS\times\bA\to\Delta(\bS)$：$P(s'\mid s,a)$ 是在状态 $s$ 执行动作 $a$ 后转移到 $s'$ 的概率，记 $P_{s,a}=P(\cdot\mid s,a)$；
+\item \textbf{奖励函数} $r:\bS\times\bA\to[0,1]$：即时奖励，主要讨论确定性奖励，随机奖励的推广通常直接；
+\item \textbf{折扣因子} $\gamma\in[0,1)$：为问题定义了一个有效步数；
+\item \textbf{初始分布} $\mu\in\Delta(\bS)$：给出 $s_0$ 的分布，常取为固定初始状态。
+\end{itemize}
+
+\subsection{目标、策略与值函数}
+
+交互协议：从 $s_0\sim\mu$ 出发，每步 $t$ 观察 $s_t$、选动作 $a_t$、得奖励 $r_t=r(s_t,a_t)$、观察 $s_{t+1}\sim P(\cdot\mid s_t,a_t)$。到时刻 $t$ 为止可用的信息记为\textbf{历史}（轨迹前缀）$\tau_t=(s_0,a_0,r_0,s_1,\dots,s_t)$。
+
+最一般的\textbf{策略}是从历史到动作分布的（可随机化）映射 $\pi:\mathcal{H}\to\Delta(\bA)$。若动作只依赖当前状态（$\pi:\bS\to\Delta(\bA)$）称为\textbf{平稳策略}；再退化为 $\pi:\bS\to\bA$ 则是\textbf{确定性平稳策略}。
+
+对固定策略 $\pi$ 与起始状态 $s$，\textbf{值函数}与\textbf{动作值函数（$Q$ 函数）}定义为
+\[
+V^{\pi}(s)=\E\Big[\sum_{t=0}^{\infty}\gamma^{t}r(s_t,a_t)\,\Big|\,\pi,\,s_0=s\Big],\qquad
+Q^{\pi}(s,a)=\E\Big[\sum_{t=0}^{\infty}\gamma^{t}r(s_t,a_t)\,\Big|\,\pi,\,s_0=s,\,a_0=a\Big].
+\]
+由 $r\in[0,1]$ 立得 $0\le V^{\pi},Q^{\pi}\le 1/(1-\gamma)$。目标是最大化 $\sup_{\pi}V^{\pi}(s)$（式 1.1），上确界取遍所有（可非平稳、可随机化的）策略。本章核心结论之一：\textbf{存在对所有起始状态同时最优的确定性平稳策略}。
+
+原书用三个例子说明框架的适用面：\textbf{导航}（状态是位置，四方向动作，到达目标得奖励 1；折扣使最优行为等价于最短路，$d$ 步到达时初值为 $\gamma^{d}$）；\textbf{对话智能体}（状态是对话记录与上下文，动作是下一句话，任务完成型场景用完成与否作二值奖励）；\textbf{博弈类游戏}（状态是棋局、动作是合法着法、奖励是胜负结果；虽本质是多智能体问题，许多成功方法并不显式建模对手）。
+
+\subsection{平稳策略的贝尔曼一致性方程}
+
+\begin{kbox}
+\textbf{引理 1.4}\quad 对任意平稳策略 $\pi$：
+\[
+V^{\pi}(s)=\E_{a\sim\pi(\cdot\mid s)}\!\big[Q^{\pi}(s,a)\big],\qquad
+Q^{\pi}(s,a)=r(s,a)+\gamma\,\E_{s'\sim P(\cdot\mid s,a)}\!\big[V^{\pi}(s')\big].
+\]
+若 $\pi$ 确定性，则 $V^{\pi}(s)=Q^{\pi}(s,\pi(s))$。
+\end{kbox}
+
+把 $V^{\pi}$ 视为 $|\bS|$ 维向量、$Q^{\pi}$ 与 $r$ 视为 $|\bS||\bA|$ 维向量，$P$ 视为 $(|\bS||\bA|)\times|\bS|$ 矩阵；定义策略诱导的状态--动作转移矩阵 $P^{\pi}_{(s,a),(s',a')}=P(s'\mid s,a)\,\pi(a'\mid s')$。则一致性方程可写为
+\[
+Q^{\pi}=r+\gamma P V^{\pi},\qquad Q^{\pi}=r+\gamma P^{\pi}Q^{\pi}.
+\]
+
+\begin{kbox}
+\textbf{推论 1.5}\quad $Q^{\pi}=(I-\gamma P^{\pi})^{-1}r$（式 1.2）。可逆性思路：对非零 $x$，由三角不等式与 $P^{\pi}$ 的行随机性，$\|(I-\gamma P^{\pi})x\|_{\infty}\ge(1-\gamma)\|x\|_{\infty}>0$，故满秩。
+
+\medskip
+\textbf{引理 1.6}\quad 矩阵 $(1-\gamma)(I-\gamma P^{\pi})^{-1}$ 的第 $(s,a)$ 行恰是从 $(s,a)$ 出发遵循 $\pi$ 时状态--动作对的归一化折扣访问分布：
+\[
+\big[(1-\gamma)(I-\gamma P^{\pi})^{-1}\big]_{(s,a),(s',a')}
+=(1-\gamma)\sum_{t=0}^{\infty}\gamma^{t}\,\Pr\nolimits_{\pi}(s_t=s',a_t=a'\mid s_0=s,a_0=a).
+\]
+这一“占用测度”视角贯穿全书。
+\end{kbox}
+
+\subsection{贝尔曼最优方程}
+
+\begin{kbox}
+\textbf{定理 1.7}\quad 记 $V^{\star}(s):=\sup_{\pi}V^{\pi}(s)$、$Q^{\star}(s,a):=\sup_{\pi}Q^{\pi}(s,a)$（上确界取遍全部历史依赖的随机化策略）。则存在确定性平稳策略 $\pi$，使得对所有 $s,a$ 同时有 $V^{\pi}=V^{\star}$、$Q^{\pi}=Q^{\star}$；称之为\textbf{最优策略}。
+\end{kbox}
+
+\textbf{证明思路}：关键一步是证明“从时刻 1 起的最优未来回报只依赖 $s_1$”——把任意策略沿时间平移一步（该平移是全体策略类上的双射），可得
+\[
+\sup_{\pi}\E\Big[\sum_{t\ge1}\gamma^{t}r(s_t,a_t)\,\Big|\,\text{一步历史}\,(s,a,r,s')\Big]=\gamma V^{\star}(s')\quad(\text{式 1.3}).
+\]
+然后定义按一步前瞻贪心选动作的平稳策略 $\tilde\pi(s)\in\arg\max_a \E[r(s,a)+\gamma V^{\star}(s_1)]$，用迭代期望法则反复展开，得到对任意 $t$：$V^{\star}(s_0)\le\E[\text{前 } t \text{ 步奖励}+\gamma^{t+1}V^{\star}(s_{t+1})\mid \tilde\pi]$；令 $t\to\infty$（$V^{\star}$ 有界，用控制收敛）即得 $V^{\star}\le V^{\tilde\pi}$，反向不等式由定义显然。结论：\textbf{将注意力限制在确定性平稳策略上不损失性能}。
+
+为刻画 $Q^{\star}$，引入记号：贪心策略 $\pi_{Q}(s)\in\arg\max_{a}Q(s,a)$；$V_{Q}(s):=\max_{a}Q(s,a)$；\textbf{贝尔曼最优算子} $\mathcal{T}Q:=r+\gamma P V_{Q}$（式 1.4）。
+
+\begin{kbox}
+\textbf{定理 1.8（贝尔曼最优方程）}\quad $Q=Q^{\star}$ 当且仅当 $Q$ 是 $\mathcal{T}$ 的不动点，即对所有 $(s,a)$：
+\[
+Q(s,a)=r(s,a)+\gamma\,\E_{s'\sim P(\cdot\mid s,a)}\Big[\max_{a'}Q(s',a')\Big].
+\]
+且任何对 $Q^{\star}$ 贪心的确定性策略（任意但固定地破除并列）都是最优策略，即 $\pi^{\star}=\pi_{Q^{\star}}$。
+\end{kbox}
+
+\textbf{证明思路}：先证 $V^{\star}(s)=\max_a Q^{\star}(s,a)$（式 1.5）：一方向用“先执行 $a$ 再跟随最优策略”构造非平稳策略，另一方向用引理 1.4。正方向（$Q^{\star}$ 是不动点）把 $\sup$ 与对 $s'$ 的期望交换（转移分布不依赖策略）。反方向：设 $Q=\mathcal{T}Q$，令 $\pi=\pi_Q$，则不动点方程即 $Q=r+\gamma P^{\pi}Q$，由推论 1.5 得 $Q=Q^{\pi}$；再对任意确定性平稳 $\pi'$，由贪心性 $(P^{\pi}-P^{\pi'})Q^{\pi}\ge 0$，配合 $(I-\gamma P^{\pi'})^{-1}=\sum_t\gamma^t(P^{\pi'})^t$ 元素非负，推出
+\[
+Q^{\pi}-Q^{\pi'}=\gamma\,(I-\gamma P^{\pi'})^{-1}(P^{\pi}-P^{\pi'})\,Q^{\pi}\;\ge\;0,
+\]
+即 $\pi$ 支配所有确定性平稳策略；结合定理 1.7 得全局最优，故 $Q=Q^{\star}$。
+
+\section{有限步数马尔可夫决策过程}
+
+有限步数（时变）MDP 记为 $M=(\bS,\bA,\{P_h\}_{h=0}^{H-1},\{r_h\}_{h=0}^{H-1},H,\mu)$：转移核与奖励可随时间步 $h$ 变化，$H$ 为正整数步数。对策略 $\pi$、状态 $s$ 与时刻 $h$，
+\[
+V^{\pi}_{h}(s)=\E\Big[\sum_{t=h}^{H-1}r_t(s_t,a_t)\,\Big|\,\pi,\,s_h=s\Big],\qquad
+Q^{\pi}_{h}(s,a)=\E\Big[\sum_{t=h}^{H-1}r_t(s_t,a_t)\,\Big|\,\pi,\,s_h=s,\,a_h=a\Big],
+\]
+并约定 $V^{\pi}_{H}\equiv 0$。有限步数下不失最优性可只考虑马尔可夫策略 $\pi(s,h)$。定义阶段 $h$ 的最优贝尔曼算子 $(\mathcal{T}_h f)(s,a):=r_h(s,a)+\E_{s'\sim P_h}[\max_{a'}f(s',a')]$，则最优 $Q$ 函数满足反向递归 $Q^{\star}_{H}\equiv 0$，$Q^{\star}_{h}=\mathcal{T}_h Q^{\star}_{h+1}$。
+
+\begin{kbox}
+\textbf{定理 1.9（有限步数贝尔曼最优方程）}\quad $\{Q^{\star}_h\}_{h=0}^{H}$ 是满足递归式（1.7）且以 $Q_H\equiv 0$ 为终止条件的唯一函数族；任何按 $\pi^{\star}(s,h)\in\arg\max_a Q^{\star}_h(s,a)$ 定义的策略都是最优的。证明由反向归纳直接得到（原书留作练习）。
+\end{kbox}
+
+\textbf{平稳与时变模型的取舍}：理论上时变有限步数形式常更方便——反向归纳可绕开压缩映射论证，许多精确统计速率的证明更简洁。实践中显式时变模型较少用，因为表格表示会多出 $O(H)$ 因子；常见做法是把时间指标并入状态，在扩展状态空间上恢复平稳 MDP，并与函数逼近结合以获得紧凑表示。
+
+\section{计算复杂性}
+
+本节研究\textbf{规划问题}：MDP 完全已知时如何计算最优策略。设 $(P,r,\gamma)$ 为有理数、总描述位长为 $L(P,r,\gamma)$，在标准位复杂度模型下计运行时间。\textbf{多项式时间}算法允许运行时间依赖 $L$；\textbf{强多项式}算法要求运行时间只与 $|\bS|,|\bA|$ 有多项式关系、与 $L$ 无关。
+
+\subsection{值迭代}
+
+$Q$ 值迭代即反复施加最优算子：$Q\leftarrow\mathcal{T}Q$。其分析基于两条引理：
+
+\begin{kbox}
+\textbf{引理 1.10（压缩性）}\quad $\|\mathcal{T}Q-\mathcal{T}Q'\|_{\infty}\le\gamma\|Q-Q'\|_{\infty}$。思路：先证 $|V_Q(s)-V_{Q'}(s)|\le\max_a|Q(s,a)-Q'(s,a)|$，再用“$P$ 作用于向量给出各分量的凸组合”得 $\|Px\|_{\infty}\le\|x\|_{\infty}$。
+
+\medskip
+\textbf{引理 1.11（$Q$ 误差放大）}\quad 对任意 $Q$，其贪心策略满足
+\[
+V^{\pi_{Q}}\;\ge\;V^{\star}-\frac{2\|Q-Q^{\star}\|_{\infty}}{1-\gamma}\,\mathbf{1}.
+\]
+思路：把 $V^{\star}(s)-V^{\pi_Q}(s)$ 拆成两项——一项用贪心性界住（$\le 2\|Q-Q^{\star}\|_{\infty}$），另一项用贝尔曼一致性递归到下一状态；整理成关于 $\|V^{\star}-V^{\pi_Q}\|_{\infty}$ 的自指不等式后移项。
+\end{kbox}
+
+\begin{kbox}
+\textbf{定理 1.12（收敛性）}\quad 从 $Q^{(0)}=0$ 出发迭代 $Q^{(k+1)}=\mathcal{T}Q^{(k)}$，令 $\pi^{(k)}=\pi_{Q^{(k)}}$。当
+\[
+k\;\ge\;\frac{1}{1-\gamma}\,\log\frac{2}{(1-\gamma)^{2}\epsilon}
+\]
+时有 $V^{\pi^{(k)}}\ge V^{\star}-\epsilon\mathbf{1}$。证明：压缩性给出 $\|Q^{(k)}-Q^{\star}\|_{\infty}\le\gamma^{k}\|Q^{\star}\|_{\infty}\le e^{-(1-\gamma)k}/(1-\gamma)$，再套用引理 1.11。
+\end{kbox}
+
+\textbf{精确解与复杂性}：值迭代几何收敛，$O\!\big(\tfrac{1}{1-\gamma}\log\tfrac{1}{\epsilon}\big)$ 次迭代得 $\epsilon$-最优策略。数据为有理数时，不同确定性平稳策略的值要么相等、要么至少相差 $2^{-\mathrm{poly}(L)}$（位长分离论证），故误差低于该阈值后贪心策略必为最优——这给出 $\gamma$ 视为常数时的多项式时间界。但值迭代\textbf{不是强多项式}的：$\gamma\uparrow1$ 时所需迭代数可任意大，且不借助位长论证无法在有限时间内证明确切最优。
+
+\subsection{策略迭代}
+
+从任意确定性平稳策略 $\pi_0$ 出发交替执行：(1) \textbf{策略评估}——解线性方程组得 $V^{\pi_k}$ 与 $Q^{\pi_k}$（或直接用式 1.2）；(2) \textbf{策略改进}——取 $\pi_{k+1}=\pi_{Q^{\pi_k}}$（对当前 $Q$ 函数贪心）。
+
+\begin{kbox}
+\textbf{引理 1.13}\quad (a) 三明治界（逐元素）：$Q^{\pi_{k+1}}\ge\mathcal{T}Q^{\pi_k}\ge Q^{\pi_k}$，即值单调不降；(b) 几何收缩：$\|Q^{\star}-Q^{\pi_{k+1}}\|_{\infty}\le\gamma\|Q^{\star}-Q^{\pi_k}\|_{\infty}$。证明反复利用 $\mathcal{T}$ 的单调性与压缩性：先证 $\mathcal{T}Q^{\pi_k}\ge Q^{\pi_k}$（贪心值不小于当前策略值）；再用策略专属评估算子的单调迭代证明 $V^{\pi_{k+1}}\ge V_{Q^{\pi_k}}$，从而 $Q^{\pi_{k+1}}\ge\mathcal{T}Q^{\pi_k}$；最后夹逼并取范数得收缩式。
+
+\medskip
+\textbf{定理 1.14}\quad $\|Q^{\star}-Q^{\pi_k}\|_{\infty}\le\gamma^{k}\|Q^{\star}-Q^{\pi_0}\|_{\infty}\le\gamma^{k}/(1-\gamma)$；当 $k\ge\log\!\big(\tfrac{1}{(1-\gamma)\epsilon}\big)/(1-\gamma)$ 时 $Q^{\pi_k}\ge Q^{\star}-\epsilon\mathbf{1}$。
+\end{kbox}
+
+与值迭代不同，策略迭代\textbf{可在有限步内精确终止}：策略只在贪心动作变化时更新且从不重访旧策略，迭代数的粗糙上界为确定性平稳策略总数 $|\bA|^{|\bS|}$，可细化到约 $|\bA|^{|\bS|}/|\bS|$。更强地，在强多项式模型下把 $\gamma$ 视为固定常数时，策略迭代的迭代数关于 $|\bS|,|\bA|$ 为多项式（Ye 2011；见下表与原书 1.6 节）。
+
+\subsection{有限步数 MDP 的值迭代}
+
+有限步数下动态规划即\textbf{反向归纳}：令 $Q_H\equiv0$，对 $h=H-1,\dots,0$ 依次计算
+\[
+Q_h(s,a)=r_h(s,a)+\E_{s'\sim P_h(\cdot\mid s,a)}\Big[\max_{a'}Q_{h+1}(s',a')\Big]\quad(\text{式 1.8}).
+\]
+由定理 1.9 所得即 $Q^{\star}_h$，逐阶段贪心即最优策略。在此设定下值迭代与策略迭代的自然类比重合，且计算是\textbf{精确}的。
+
+\subsection{线性规划方法}
+
+迭代法的迭代数依赖 $1/(1-\gamma)$，而有理数 $1-\gamma$ 只需 $O(\log\tfrac{1}{1-\gamma})$ 位描述，故迭代法在位模型下一般不是多项式时间；LP 方法则同时给出多项式时间与强多项式算法。
+
+\textbf{原始 LP}（变量 $V\in\R^{|\bS|}$）：
+\[
+\min\;\sum_{s}\mu(s)V(s)\qquad\text{s.t.}\quad V(s)\ge r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V(s')\;\;\forall s,a.
+\]
+可行域恰是“支配自身贝尔曼回溯”的值函数集合，$V^{\star}$ 是其中逐分量最小的可行点；$\mu$ 满支撑时 $V^{\star}$ 也是唯一最优解。策略迭代可解释为相关 LP 的一种转轴（pivoting）方法，与单纯形法在特定转轴规则下相对应；固定 $\gamma$ 时这类变体对折扣 MDP 有强多项式保证。
+
+\textbf{对偶 LP 与状态--动作多胞形}：定义折扣占用测度
+\[
+d^{\pi}_{s_0}(s,a):=(1-\gamma)\sum_{t=0}^{\infty}\gamma^{t}\Pr\nolimits_{\pi}(s_t=s,a_t=a\mid s_0)\quad(\text{式 1.9}),
+\qquad d^{\pi}_{\mu}(s,a):=\E_{s_0\sim\mu}\big[d^{\pi}_{s_0}(s,a)\big].
+\]
+它满足线性的“流守恒”方程（式 1.10--1.11）：
+\[
+\sum_{a}d(s,a)=(1-\gamma)\mu(s)+\gamma\sum_{s',a'}P(s\mid s',a')\,d(s',a')\quad\forall s\in\bS,
+\]
+以此（连同非负性）定义状态--动作多胞形 $K_{\mu}$。
+
+\begin{kbox}
+\textbf{命题 1.15}\quad $K_{\mu}$ 恰好等于所有平稳策略诱导的折扣占用测度之集合。于是利用恒等式 $V^{\pi}(\mu)=\tfrac{1}{1-\gamma}\sum_{s,a}d^{\pi}_{\mu}(s,a)\,r(s,a)$，对偶 LP 即
+\[
+\max_{d\in K_{\mu}}\;\frac{1}{1-\gamma}\sum_{s,a}d(s,a)\,r(s,a).
+\]
+由最优解 $d^{\star}$ 恢复最优策略：$\pi^{\star}(a\mid s)=d^{\star}(s,a)\big/\sum_{a'}d^{\star}(s,a')$（占用为零的状态任意定义）；取 $\arg\max_a d^{\star}(s,a)$ 是另一种恢复方式，二者在最优解唯一时一致。
+\end{kbox}
+
+\textbf{表 1.1 要点（精确求解的复杂度对比）}：
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{方法} & \textbf{多项式时间？} & \textbf{强多项式？}\\
+\midrule
+值迭代 & 每迭代约 $|\bS|^{2}|\bA|$；迭代数含 $\tfrac{1}{1-\gamma}$ 与 $L$ 因子 & 否\\
+策略迭代 & 每迭代约 $|\bS|^{3}+|\bS|^{2}|\bA|$；几何收敛 & $\gamma$ 固定时是\\
+LP 方法 & 位模型下多项式时间 & 是（可经内点法获得）\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+{\small 注：若把 $\gamma$ 编入输入位长，值迭代与策略迭代因迭代数按 $1/(1-\gamma)$ 增长而不是位模型下的多项式时间算法；策略迭代仅在 $\gamma$ 视为常数时强多项式；LP 方法两者兼得。表中每迭代成本与三次方时间的线性方程组求解一致。}
+
+\section{样本复杂度与采样模型}
+
+当 MDP 未知时，核心问题变为：需要多少样本才能学到近似最优策略（\textbf{样本复杂度}）？这与监督学习的泛化问题精神相通，但更困难——\textbf{数据分布依赖于学习者自身的行为}。书中考虑三类采样模型：
+
+\begin{itemize}
+\item \textbf{情景式（episodic）设定}：学习者按回合交互，每回合从 $s_0\sim\mu$ 开始、之后环境重置。有限步数下每回合恰 $H$ 步；无限步数折扣设定下常用“每步以概率 $1-\gamma$ 独立终止”的协议（回合长度呈几何分布），此时单回合的未折扣累积奖励是 $V^{\pi}(\mu)$ 的无偏估计。此设定下关心 PAC 型回合数界或悔界（第 6 章），难点在于必须\textbf{策略性探索}——单纯随机行为可能低效得多。
+\item \textbf{生成模型（模拟器）设定}：可对任意指定的 $(s,a)$ 查询一次独立样本 $s'\sim P(\cdot\mid s,a)$ 及奖励。它把统计问题与探索动力学解耦，是分析统计极限的方便抽象。
+\item \textbf{离线 RL 设定}：给定由未知行为策略（或其混合）事先收集的固定数据集 $\{(s,a,r,s')\}$；最简模型假设 $(s,a)$ 独立同分布地采自某分布 $\nu$。该模型抓住了分布偏移与覆盖性这两大统计难点。
+\end{itemize}
+
+\section{补充：优势函数与性能差分引理}
+
+对分布 $\mu$ 记 $V^{\pi}(\mu)=\E_{s\sim\mu}[V^{\pi}(s)]$。策略 $\pi$ 的\textbf{优势函数}定义为
+\[
+A^{\pi}(s,a):=Q^{\pi}(s,a)-V^{\pi}(s),
+\]
+对最优策略恒有 $A^{\pi^{\star}}(s,a)\le0$。一个反复使用的基本恒等式（式 1.12）：对任意 $f:\bS\times\bA\to\R$，
+\[
+\E\Big[\sum_{t=0}^{\infty}\gamma^{t}f(s_t,a_t)\,\Big|\,\pi,\,s_0\sim\mu\Big]
+=\frac{1}{1-\gamma}\,\E_{(s,a)\sim d^{\pi}_{\mu}}\big[f(s,a)\big],
+\]
+即折扣求和可换成占用分布下的期望。
+
+\begin{kbox}
+\textbf{引理 1.16（性能差分引理）}\quad 对任意策略 $\pi,\pi'$ 与分布 $\mu$：
+\[
+V^{\pi}(\mu)-V^{\pi'}(\mu)=\frac{1}{1-\gamma}\,\E_{(s,a)\sim d^{\pi}_{\mu}}\big[A^{\pi'}(s,a)\big].
+\]
+即两策略的值差等于沿 $\pi$ 的占用分布对 $\pi'$ 的优势函数取平均（再除以 $1-\gamma$）。
+\end{kbox}
+
+\textbf{证明思路}：固定起点 $s_0=s$，利用望远镜求和恒等式 $\sum_{t}\gamma^{t}\big(\gamma V^{\pi'}(s_{t+1})-V^{\pi'}(s_t)\big)=-V^{\pi'}(s_0)$（几乎必然成立），把 $V^{\pi}(s)-V^{\pi'}(s)$ 展开后逐项配对：对 $(s_t,a_t)$ 取条件期望把 $r+\gamma\E[V^{\pi'}(s_{t+1})]$ 合并为 $Q^{\pi'}(s_t,a_t)$，于是每项化为优势 $A^{\pi'}(s_t,a_t)$；最后套用式 (1.12) 并对 $s_0\sim\mu$ 取平均。该引理是后续策略优化分析（如策略梯度、保守策略迭代）的基石。
+
+\section{文献注记与延伸阅读（要点）}
+
+动态规划与 MDP 的系统性论述可参见 Puterman (1994)，其中含对偶 LP 的完整处理与命题 1.15 的证明。规划的计算复杂性方面，Ye (2011) 给出了很好的综述，并证明了固定折扣率下策略迭代是强多项式算法；Mansour 与 Singh (1999) 证明了策略迭代的迭代数约以 $|\bA|^{|\bS|}/|\bS|$ 为界。更多参考文献与精确表述见原书 1.6 节。
+
+\vspace{1.2em}
+\begin{center}\rule{0.6\textwidth}{0.4pt}\end{center}
+{\small 说明：本文件为原书第一章的中文\textbf{学习摘要}，由 Claude 依据上传的原书 PDF 整理，用概述性语言重述内容，并非原文的逐句翻译。原书为受版权保护的工作草稿（作者：Alekh Agarwal, Kiant\'e Brantley, Nan Jiang, Sham M. Kakade, Wen Sun），完整细节、全部证明与练习请参阅原书。}
+
+\end{document}

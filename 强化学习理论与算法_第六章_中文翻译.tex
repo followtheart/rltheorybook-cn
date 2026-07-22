@@ -1,0 +1,753 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.35cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{bookmark}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\begin{document}
+\input{强化学习理论与算法_第六章_中文翻译_设置.tex}
+\maketitle
+\thispagestyle{empty}
+\begin{center}
+\begin{minipage}{0.86\textwidth}\small
+\textbf{译注：}本稿对应原书第六章（源 PDF 第 85--96 页，书内页码 73--84）。公式、定理、引理与算法编号均依原文保留；示意图已用矢量图重绘。
+\end{minipage}
+\end{center}
+\clearpage
+\setcounter{section}{5}
+
+\section{表格型 MDP 中的策略性探索}
+
+在生成模型设定中，我们可以查询任意状态--动作对的动力学，从而把强化学习归约为对一组局部量的估计。在线 MDP 给学习者提供的接口要受限得多：学习者只能通过执行轨迹与环境交互。因此，数据不会均匀覆盖整个状态空间，而会偏向学习者能够\emph{到达}的状态。
+
+这使探索成为一个核心算法挑战。为了学到近似最优策略，智能体有时必须选择不能立即获得高奖励的动作，以收集当前仍不确定的 MDP 区域的信息。我们的目标是在探索与利用之间取得平衡，使算法性能随着回合数增加而逐渐接近最优策略。
+
+本章聚焦于\emph{表格型}有限时域 MDP，并介绍\emph{置信上界价值迭代}（UCB Value Iteration, UCBVI）：一种基于乐观性的算法，可取得次线性遗憾。该算法把两部分结合起来：（i）用轨迹数据构造经验转移模型；（ii）显式加入探索奖励；随后在所得乐观模型中进行贪心规划。
+
+\subsection{问题设定与遗憾}
+
+考虑时域为 $H$ 的有限时域回合制 MDP，其离散状态空间和动作空间分别为 $\cS$ 与 $\cA$，固定初始状态为 $s_0$。记 $S:=|\cS|$、$A:=|\cA|$。依赖阶段的转移核为
+$\{P_h^\star(\cdot\mid s,a)\}_{h=0}^{H-1}$。奖励满足 $r_h(s,a)\in[0,1]$。为简单起见，我们假设奖励是确定且已知的；若奖励未知和/或随机，只需用经验均值估计 $r_h$，并额外加入一个 Hoeffding 型奖励项。
+
+学习算法运行 $K$ 个回合。在第 $k$ 个回合，学习者根据过去历史 $\cH_{<k}$ 选择一个可能依赖历史的策略
+$\pi^k=\{\pi_h^k\}_{h=0}^{H-1}$，并执行该策略生成轨迹
+\[
+s_0^k=s_0,\qquad a_h^k=\pi_h^k(s_h^k),\qquad
+s_{h+1}^k\sim P_h^\star(\cdot\mid s_h^k,a_h^k),\quad h=0,\ldots,H-1.
+\]
+对任意策略 $\pi$，定义真实 MDP 中的价值函数
+\[
+V_h^\pi(s):=\E\!\left[\left.\sum_{t=h}^{H-1}r_t(s_t,a_t)\ \right|\ s_h=s,\pi,P^\star\right],
+\qquad
+V_h^\star(s):=\max_\pi V_h^\pi(s).
+\]
+由于奖励位于 $[0,1]$，对所有 $(h,s,\pi)$ 均有
+$0\le V_h^\pi(s)\le H-h$。
+
+后文需要用策略 $\pi$ 在第 $h$ 阶段的\emph{占用测度}来表示沿轨迹的期望：
+\[
+d_h^\pi(s,a):=\Prb(s_h=s,a_h=a\mid s_0,\pi,P^\star),
+\qquad h=0,\ldots,H-1.
+\]
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>=Latex, every node/.style={font=\small}, state/.style={circle,draw,minimum size=8mm,inner sep=1pt}]
+  \node[state] (s0) {$s_0$};
+  \node[state,right=14mm of s0] (s1) {$s_1$};
+  \node[right=11mm of s1] (dots) {$\cdots$};
+  \node[state,right=11mm of dots] (sh) {$s_H$};
+  \node[state,right=14mm of sh] (sh1) {$s_{H+1}$};
+  \draw[->,thick] (s0) -- node[above] {$a_1$} (s1);
+  \draw[->,thick] (s1) -- node[above] {$a_1$} (dots);
+  \draw[->,thick] (dots) -- node[above] {$a_1$} (sh);
+  \draw[->,thick] (sh) -- node[above] {$a_1$} (sh1);
+  \draw[->] (s1) to[bend left=42] node[below] {$a_2$} (s0);
+  \draw[->] (sh) to[bend left=42] node[below] {$a_2$} (dots);
+  \draw[->] (s0) edge[loop below] node {$a_3,a_4$} (s0);
+  \draw[->] (s1) edge[loop below] node {$a_3,a_4$} (s1);
+\end{tikzpicture}
+\caption{长度为 $H+2$ 的确定性链式 MDP。除 $r(s_{H+1},a_1)=1$ 外，其余奖励均为 $0$。本例中 $A=4$。}
+\label{fig:chain}
+\end{figure}
+
+\paragraph{遗憾.}我们用 $K$ 个回合上的（伪）遗憾衡量性能：
+\[
+R_K:=\E\!\left[\sum_{k=0}^{K-1}
+\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right].
+\]
+等价地，由于
+$\E[\sum_{h=0}^{H-1}r_h(s_h^k,a_h^k)\mid\pi^k]=V_0^{\pi^k}(s_0)$，可写成
+\[
+R_K=\E\!\left[KV_0^\star(s_0)-
+\sum_{k=0}^{K-1}\sum_{h=0}^{H-1}r_h(s_h^k,a_h^k)\right].
+\]
+（当奖励是随机的时，可通过 Hoeffding--Azuma 不等式把伪遗憾与实际累积遗憾联系起来；见附录 A。）
+
+\subsection{为什么探索必须具有策略性}
+
+考虑图~\ref{fig:chain} 中的链式 MDP。从初始状态 $s_0$ 出发，只有唯一一个动作能向右移动一步；其余动作会向左移动或停留。若一个均匀随机策略在每一步都从 $\cA$ 中均匀选择动作，则只有在连续 $H$ 步中每一步都选中“向右移动”动作时，才能到达有奖励的状态 $s_{H+1}$。该事件的概率为 $(1/A)^H$，随时域长度呈指数衰减。
+
+特别地，这种策略首次到达有奖励状态之前所需的期望回合数为 $A^H$ 量级。这说明在线强化学习中的一个关键事实：学习者有时必须进行\emph{规划}，才能到达信息丰富的状态。探索并不只是给动作加入随机噪声；它必须由 MDP 中哪些部分仍不确定、以及如何到达这些部分来驱动。
+
+\subsection{算法：置信上界价值迭代（UCBVI）}
+
+UCBVI（见算法 6）是一种“面对不确定性保持乐观”的算法，与第五章用于多臂老虎机的 UCB 直接对应。学习者执行以下步骤：
+\begin{enumerate}
+  \item 用目前收集到的轨迹数据构造经验转移模型；
+  \item 加入探索奖励，鼓励选择不确定性高的动作；
+  \item 用价值迭代在修改后的模型中进行乐观规划；
+  \item 执行所得贪心策略一个回合。
+\end{enumerate}
+
+\algobox{算法 6\quad UCBVI（回合制、表格型）}{
+\textbf{输入：}失败概率 $\delta$。
+\begin{enumerate}[label=\arabic*:,leftmargin=2em]
+  \item 对所有 $h,s,a,s'$，初始化 $N_h^0(s,a)\leftarrow0$、$N_h^0(s,a,s')\leftarrow0$。
+  \item 对 $k=0,1,\ldots,K-1$：
+  \begin{enumerate}[label=(\alph*),leftmargin=2em]
+    \item 根据计数构造 $\Phat_h^k(\cdot\mid s,a)$；若 $N_h^k(s,a)=0$，可任意指定。
+    \item 由式 (6.1) 设置探索奖励 $b_h^k(s,a)$。
+    \item 由式 (6.2) 计算 $(\Vhat_h^k,\Qhat_h^k,\pi_h^k)_{h=0}^{H-1}$。
+    \item 执行 $\pi^k$：令 $s_0^k=s_0$；对 $h=0,\ldots,H-1$，选择
+    $a_h^k=\pi_h^k(s_h^k)$，并采样
+    $s_{h+1}^k\sim P_h^\star(\cdot\mid s_h^k,a_h^k)$。
+    \item 先令 $N_h^{k+1}(\cdot)\leftarrow N_h^k(\cdot)$，再对访问到的
+    $(s_h^k,a_h^k,s_{h+1}^k)$ 增加相应计数。
+  \end{enumerate}
+\end{enumerate}}
+
+\paragraph{计数与经验转移.}对每个阶段 $h\in\{0,\ldots,H-1\}$ 和每个
+$(s,a,s')\in\cS\times\cA\times\cS$，定义第 $k$ 个回合开始前的计数
+\[
+N_h^k(s,a):=\sum_{i=0}^{k-1}\ind\{(s_h^i,a_h^i)=(s,a)\},
+\qquad
+N_h^k(s,a,s'):=\sum_{i=0}^{k-1}\ind\{(s_h^i,a_h^i,s_{h+1}^i)=(s,a,s')\}.
+\]
+定义经验转移模型
+\[
+\Phat_h^k(s'\mid s,a):=
+\begin{cases}
+\dfrac{N_h^k(s,a,s')}{N_h^k(s,a)},&N_h^k(s,a)>0,\\[0.7em]
+\cS\text{ 上的任意分布},&N_h^k(s,a)=0.
+\end{cases}
+\]
+当 $N_h^k(s,a)=0$ 时，模型 $\Phat_h^k(\cdot\mid s,a)$ 可以任意指定；下面定义的探索奖励会保证这种状态--动作对被视为高度不确定。
+
+\paragraph{探索奖励.}固定失败概率 $\delta\in(0,1)$，定义对数因子
+\[
+L:=\ln\!\left(\frac{2SAHK}{\delta}\right).
+\]
+对每个回合 $k$、阶段 $h$ 和 $(s,a)$，定义
+\begin{equation}
+b_h^k(s,a):=\min\left\{H-h,\ 2H\sqrt{\frac{L}{N_h^k(s,a)+1}}\right\}.
+\tag{6.1}
+\end{equation}
+当 $(s,a)$ 的访问次数较少时，探索奖励很大；随着数据增多，它以
+$1/\sqrt{N_h^k(s,a)}$ 的速度衰减。用 $H-h$ 截断，正好对应从阶段 $h$ 开始可能获得的最大剩余回报。
+
+\paragraph{规划（乐观价值迭代）.}给定经验模型 $\{\Phat_h^k\}$ 与探索奖励 $\{b_h^k\}$，UCBVI 执行逆向动态规划。初始化 $\Vhat_H^k(\cdot)\equiv0$，并对 $h=H-1,\ldots,0$ 计算
+\begin{align}
+\Qhat_h^k(s,a)&:=r_h(s,a)+b_h^k(s,a)
++\sum_{s'\in\cS}\Phat_h^k(s'\mid s,a)\Vhat_{h+1}^k(s'),\notag\\
+\Vhat_h^k(s)&:=\min\left\{H-h,\max_{a\in\cA}\Qhat_h^k(s,a)\right\},
+\qquad
+\pi_h^k(s)\in\arg\max_{a\in\cA}\Qhat_h^k(s,a).
+\tag{6.2}
+\end{align}
+因此，$\pi^k$ 关于乐观 $Q$ 值是贪心的。截断 $\Vhat_h^k(s)\le H-h$ 只是强制价值落在有界奖励所决定的自然范围内。
+
+\paragraph{执行与更新.}最后，执行 $\pi^k$ 一个回合，得到
+$(s_h^k,a_h^k,s_{h+1}^k)_{h=0}^{H-1}$，随后更新计数并重复上述过程。
+
+\subsection{一个简单的遗憾分析}
+
+本节给出 UCBVI 遗憾分析的预热版本，得到 $\widetilde O(H^2S\sqrt{AK})$ 量级的界。该证明遵循乐观强化学习算法遗憾分析中反复出现的模式（类似第五章对 UCB 的分析）：首先建立一个关于时间一致的高概率集中事件，用于控制经验转移估计；随后利用该事件证明\emph{乐观性}，即乐观规划产生的价值函数支配最优价值函数 $V^\star$；接着导出一个\emph{单回合分解}，用该回合轨迹上的探索奖励与转移估计误差之和控制所执行策略的次优性；最后采用简单的计数（势函数）论证，通过控制实际轨迹上的
+$\sum_{k,h}1/\sqrt{\text{访问次数}}$，限制这些项在所有回合中的总贡献。
+
+定理 6.1 对 $S$ 的依赖不是最优的：主导项是 $S\sqrt{AK}$，而非 $\sqrt{SAK}$。第 6.5 节将对转移误差作更精细的控制，不再使用粗糙的
+$\|\Phat-P^\star\|_1\|V\|_\infty$ 界，从而消除多余因子。
+
+\begin{theorem}[UCBVI 遗憾界（简单分析）]
+使用式 (6.1) 的探索奖励运行 UCBVI（算法 6）。对任意 $\delta\in(0,1)$，令
+$L:=\ln(2SAHK/\delta)$，则
+\[
+R_K\le O\bigl(H^2S\sqrt{AK}\,L\bigr)+\delta KH.
+\]
+特别地，取 $\delta=1/(KH)$，可得
+\[
+R_K=\widetilde O\bigl(H^2S\sqrt{AK}\bigr).
+\]
+\end{theorem}
+
+\paragraph{该界何时非平凡？}由于
+$0\le V_0^\star(s_0)-V_0^{\pi^k}(s_0)\le H$，我们始终有平凡界 $R_K\le KH$。忽略对数因子，当 $K\gtrsim H^2S^2A$ 时，定理 6.1 的界才小于 $KH$；这反映出该预热论证仍受“模型规模”限制。
+
+\subsubsection{时间一致的转移集中事件}
+
+首先给出经验转移的时间一致 $\ell_1$ 集中界。关键在于 $N_h^k(s,a)$ 是随机且自适应选择的；为避免停时问题，我们对所有样本量 $n\in\{1,\ldots,K\}$ 取并集界。
+
+\begin{lemma}[一致的 $\ell_1$ 转移集中界]
+固定 $\delta\in(0,1)$，令 $L=\ln(2SAHK/\delta)$。以至少 $1-\delta/2$ 的概率，对所有 $h\in[H]$、所有 $(s,a)\in\cS\times\cA$，以及所有满足 $N_h^k(s,a)\ge1$ 的回合 $k$，同时有
+\[
+\|\Phat_h^k(\cdot\mid s,a)-P_h^\star(\cdot\mid s,a)\|_1
+\le2\sqrt{\frac{SL}{N_h^k(s,a)}}.
+\]
+进而，在同一事件上，对任意可能依赖数据的函数 $f:\cS\to[0,H]$，
+\[
+\left|\bigl(\Phat_h^k(\cdot\mid s,a)-P_h^\star(\cdot\mid s,a)\bigr)^\top f\right|
+\le2H\sqrt{\frac{SL}{N_h^k(s,a)}}.
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定 $(h,s,a)$，考虑从 $P_h^\star(\cdot\mid s,a)$ 中取得恰好 $n$ 个独立同分布样本后的经验分布，记为 $\Phat_{h,n}(\cdot\mid s,a)$。（可以为每个 $(h,s,a)$ 把在线交互与一条无限长的独立同分布样本序列耦合，在第 $n$ 次访问时揭示第 $n$ 个样本，从而严格化“固定 $n$”的观点。）
+
+由命题 A.8（附录），以至少 $1-\delta'$ 的概率，
+\begin{align*}
+\|\Phat_{h,n}(\cdot\mid s,a)-P_h^\star(\cdot\mid s,a)\|_1
+&\le\sqrt S\left(\frac1{\sqrt n}+\sqrt{\frac{\ln(1/\delta')}{2n}}\right)\\
+&\le2\sqrt{\frac{S\ln(1/\delta')}{n}},
+\end{align*}
+其中最后一个不等式使用了 $\ln(1/\delta')\ge\ln2$（下文的 $\delta'\le1/2$）。取
+$\delta':=\delta/(2SAHK)$，并对所有 $(h,s,a)$ 及所有
+$n\in\{1,\ldots,K\}$ 取并集界。如果 $N_h^k(s,a)=n$，则
+$\Phat_h^k(\cdot\mid s,a)=\Phat_{h,n}(\cdot\mid s,a)$，故所述界对所有回合 $k$ 同时成立。
+
+最后一个结论由 H\"older 不等式得到：
+$|(\Phat-P)^\top f|\le\|\Phat-P\|_1\|f\|_\infty\le H\|\Phat-P\|_1$。
+\end{proofcn}
+
+接下来需要一个针对\emph{确定性}最优价值函数的更尖锐界，以便在不付出 $\sqrt S$ 因子的情况下证明乐观性。
+
+\begin{lemma}[相对于 $V^\star$ 的模型误差]
+固定 $\delta\in(0,1)$，令 $L=\ln(2SAHK/\delta)$。以至少 $1-\delta/2$ 的概率，对所有 $h\in[H]$、所有 $(s,a)$，以及所有满足 $N_h^k(s,a)\ge1$ 的回合 $k$，同时有
+\[
+\left|\bigl(\Phat_h^k(\cdot\mid s,a)-P_h^\star(\cdot\mid s,a)\bigr)^\top V_{h+1}^\star\right|
+\le H\sqrt{\frac{L}{N_h^k(s,a)}}.
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定 $(h,s,a)$，考虑独立同分布样本
+$s_1',\ldots,s_n'\sim P_h^\star(\cdot\mid s,a)$。令
+$Y_i:=V_{h+1}^\star(s_i')\in[0,H]$，则
+$\E[Y_i]=P_h^\star(\cdot\mid s,a)^\top V_{h+1}^\star$。由 Hoeffding 不等式（引理 A.1），
+\[
+\Prb\!\left(\left|\frac1n\sum_{i=1}^nY_i-\E[Y_i]\right|\ge\epsilon\right)
+\le2\exp\!\left(-\frac{2n\epsilon^2}{H^2}\right).
+\]
+取 $\epsilon=H\sqrt{\ln(4SAHK/\delta)/(2n)}$，右侧至多为
+$\delta/(2SAHK)$。又因为（这里使用了 $L\ge\ln2$）
+\[
+\ln(4SAHK/\delta)\le2\ln(2SAHK/\delta)=2L,
+\]
+故 $\epsilon\le H\sqrt{L/n}$。像引理 6.2 一样，对所有 $(h,s,a)$ 及
+$n\in\{1,\ldots,K\}$ 取并集界，再从 $n$ 转换为随机计数 $N_h^k(s,a)$ 即得结论。
+\end{proofcn}
+
+令 $\cE_{\mathrm{model}}$ 表示引理 6.2 和引理 6.3 中事件的交集，则
+$\Prb(\cE_{\mathrm{model}})\ge1-\delta$。
+
+\subsubsection{乐观性}
+
+\begin{lemma}[乐观性]
+在 $\cE_{\mathrm{model}}$ 上，对每个回合 $k$、每个阶段 $h$ 和每个状态 $s$，均有
+\[
+\Vhat_h^k(s)\ge V_h^\star(s).
+\]
+特别地，对所有 $k$ 均有 $\Vhat_0^k(s_0)\ge V_0^\star(s_0)$。
+\end{lemma}
+
+\begin{proofcn}
+对 $h$ 作逆向归纳。当 $h=H$ 时，$\Vhat_H^k\equiv0=V_H^\star$。假设对所有 $s$ 均有
+$\Vhat_{h+1}^k(s)\ge V_{h+1}^\star(s)$，固定阶段 $h$ 的状态 $s$。
+
+如果 $\Vhat_h^k(s)=H-h$，则由 $V_h^\star(s)\le H-h$，结论显然成立。否则
+$\Vhat_h^k(s)<H-h$，式 (6.2) 中的截断不起作用，故
+$\Vhat_h^k(s)=\max_a\Qhat_h^k(s,a)$，且对所有 $a$ 都有
+$\Qhat_h^k(s,a)<H-h$。特别地，在 $(h,s)$ 处没有动作的探索奖励被截断，所以对每个 $a$，
+\[
+b_h^k(s,a)=2H\sqrt{\frac{L}{N_h^k(s,a)+1}},
+\qquad N_h^k(s,a)\ge1.
+\]
+
+任取 $a\in\cA$。由引理 6.3 和归纳假设，
+\begin{align*}
+Q_h^\star(s,a)
+&=r_h(s,a)+P_h^\star(\cdot\mid s,a)^\top V_{h+1}^\star\\
+&\le r_h(s,a)+\Phat_h^k(\cdot\mid s,a)^\top V_{h+1}^\star
++H\sqrt{\frac{L}{N_h^k(s,a)}}\\
+&\le r_h(s,a)+\Phat_h^k(\cdot\mid s,a)^\top\Vhat_{h+1}^k
++H\sqrt{\frac{L}{N_h^k(s,a)}}\\
+&\le r_h(s,a)+\Phat_h^k(\cdot\mid s,a)^\top\Vhat_{h+1}^k+b_h^k(s,a)
+=\Qhat_h^k(s,a).
+\end{align*}
+第三行使用了 $\Vhat_{h+1}^k\ge V_{h+1}^\star$ 以及 $\Phat_h^k$ 是概率分布；第四行使用了
+$N_h^k(s,a)+1\le2N_h^k(s,a)$，故
+$b_h^k(s,a)\ge H\sqrt{L/N_h^k(s,a)}$。对 $a$ 取最大值，得到
+\[
+V_h^\star(s)=\max_aQ_h^\star(s,a)
+\le\max_a\Qhat_h^k(s,a)=\Vhat_h^k(s),
+\]
+归纳完成。
+\end{proofcn}
+
+\subsubsection{单回合分解}
+
+回顾策略 $\pi$ 在真实 MDP 中第 $h$ 阶段的占用测度：
+\[
+d_h^\pi(s,a):=\Prb(s_h=s,a_h=a\mid s_0,\pi,P^\star).
+\]
+
+\begin{lemma}[单回合分解]
+对任意回合 $k$，UCBVI 返回的策略 $\pi^k$ 满足
+\[
+\Vhat_0^k(s_0)-V_0^{\pi^k}(s_0)
+\le\sum_{h=0}^{H-1}\E_{(s_h,a_h)\sim d_h^{\pi^k}}
+\!\left[b_h^k(s_h,a_h)+
+\bigl(\Phat_h^k(\cdot\mid s_h,a_h)-P_h^\star(\cdot\mid s_h,a_h)\bigr)^\top
+\Vhat_{h+1}^k\right].
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定回合 $k$，简记 $\pi=\pi^k$、$\Vhat_h=\Vhat_h^k$、
+$\Phat_h=\Phat_h^k$、$b_h=b_h^k$。定义
+$\Delta_h(s):=\Vhat_h(s)-V_h^\pi(s)$，于是 $\Delta_H\equiv0$。
+
+对阶段 $h$ 的任意状态 $s$，由于 $\pi_h(s)\in\arg\max_a\Qhat_h(s,a)$ 且
+\[
+\Vhat_h(s)=\min\{H-h,\max_a\Qhat_h(s,a)\}
+\le\Qhat_h(s,\pi_h(s)),
+\]
+有
+\[
+\Vhat_h(s)\le r_h(s,\pi_h(s))+b_h(s,\pi_h(s))
++\Phat_h(\cdot\mid s,\pi_h(s))^\top\Vhat_{h+1}.
+\]
+另一方面，
+\[
+V_h^\pi(s)=r_h(s,\pi_h(s))
++P_h^\star(\cdot\mid s,\pi_h(s))^\top V_{h+1}^\pi.
+\]
+两式相减得到
+\begin{align*}
+\Delta_h(s)
+&\le b_h(s,\pi_h(s))
++\bigl(\Phat_h(\cdot\mid s,\pi_h(s))-P_h^\star(\cdot\mid s,\pi_h(s))\bigr)^\top\Vhat_{h+1}\\
+&\quad+P_h^\star(\cdot\mid s,\pi_h(s))^\top\Delta_{h+1}.
+\end{align*}
+在真实 MDP 中由 $\pi$ 诱导的轨迹分布下取期望，从 $h=0$ 到 $H-1$ 利用塔式法则展开，并使用 $\Delta_H\equiv0$，即得对
+$\Delta_0(s_0)=\Vhat_0(s_0)-V_0^\pi(s_0)$ 的所述界。
+\end{proofcn}
+
+\subsubsection{计数引理}
+
+\begin{lemma}[计数／势函数界]
+对任意 $K$ 条轨迹序列 $\{(s_h^k,a_h^k)\}_{h=0}^{H-1}$，均有
+\[
+\sum_{k=0}^{K-1}\sum_{h=0}^{H-1}
+\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}
+\le2H\sqrt{SAK}.
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定阶段 $h$ 和状态--动作对 $(s,a)$。令 $n:=N_h^K(s,a)$ 表示所有 $K$ 个回合中在阶段 $h$ 访问 $(s,a)$ 的总次数。每次访问 $(s,a)$ 时，分母依次取
+$\sqrt1,\sqrt2,\ldots,\sqrt n$，所以
+\[
+\sum_{k:(s_h^k,a_h^k)=(s,a)}\frac1{\sqrt{N_h^k(s,a)+1}}
+\le\sum_{i=1}^n\frac1{\sqrt i}\le2\sqrt n.
+\]
+对所有 $(s,a)$ 求和并应用 Cauchy--Schwarz 不等式，
+\begin{align*}
+\sum_{k=0}^{K-1}\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}
+&\le2\sum_{s,a}\sqrt{N_h^K(s,a)}\\
+&\le2\sqrt{SA\sum_{s,a}N_h^K(s,a)}
+=2\sqrt{SAK}.
+\end{align*}
+最后对 $h=0,\ldots,H-1$ 求和，即得 $2H\sqrt{SAK}$。
+\end{proofcn}
+
+\subsubsection{定理 6.1 的证明}
+
+\begin{proofcn}[定理 6.1]
+固定 $\delta\in(0,1)$，令 $\cE_{\mathrm{model}}$ 如上，则
+$\Prb(\cE_{\mathrm{model}})\ge1-\delta$。
+
+首先把遗憾归约为乐观规划间隙。在 $\cE_{\mathrm{model}}$ 上，由乐观性（引理 6.4），
+\[
+V_0^\star(s_0)-V_0^{\pi^k}(s_0)
+\le\Vhat_0^k(s_0)-V_0^{\pi^k}(s_0).
+\]
+应用引理 6.5，并用绝对值控制模型误差项，
+\begin{align*}
+\Vhat_0^k(s_0)-V_0^{\pi^k}(s_0)
+\le\sum_{h=0}^{H-1}\E_{(s_h,a_h)\sim d_h^{\pi^k}}
+\Bigl[&b_h^k(s_h,a_h)\\
+&+\left|\bigl(\Phat_h^k(\cdot\mid s_h,a_h)-P_h^\star(\cdot\mid s_h,a_h)\bigr)^\top
+\Vhat_{h+1}^k\right|\Bigr].
+\end{align*}
+因为 $\|\Vhat_{h+1}^k\|_\infty\le H$，当 $N_h^k(s_h,a_h)\ge1$ 时，由引理 6.2，
+\begin{align*}
+\left|(\Phat_h^k-P_h^\star)^\top\Vhat_{h+1}^k\right|
+&\le2H\sqrt{\frac{SL}{N_h^k(s_h,a_h)}}\\
+&\le2\sqrt2H\sqrt{\frac{SL}{N_h^k(s_h,a_h)+1}},
+\end{align*}
+其中使用了 $N+1\le2N$。如果 $N_h^k(s_h,a_h)=0$，则平凡地有
+$|(\Phat_h^k-P_h^\star)^\top\Vhat_{h+1}^k|\le H$；由于 $L\ge\ln2$，同一个较松的上界仍成立。因此在所有情形下，
+\[
+\left|\bigl(\Phat_h^k(\cdot\mid s_h,a_h)-P_h^\star(\cdot\mid s_h,a_h)\bigr)^\top
+\Vhat_{h+1}^k\right|
+\le2\sqrt2H\sqrt{\frac{SL}{N_h^k(s_h,a_h)+1}}.
+\]
+另外，由探索奖励的定义 (6.1) 以及 $S\ge1$，
+\[
+b_h^k(s_h,a_h)\le2H\sqrt{\frac{L}{N_h^k(s_h,a_h)+1}}
+\le2H\sqrt{\frac{SL}{N_h^k(s_h,a_h)+1}}.
+\]
+合并以上两式可知，在 $\cE_{\mathrm{model}}$ 上，
+\[
+V_0^\star(s_0)-V_0^{\pi^k}(s_0)
+\le(2+2\sqrt2)H\sqrt{SL}\,
+\E\!\left[\left.
+\sum_{h=0}^{H-1}\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}
+\ \right|\ \cH_{<k}\right].
+\]
+
+接着利用计数引理对回合求和。对 $k$ 求和、取全期望并应用引理 6.6，得到
+\begin{align*}
+&\E\!\left[\ind\{\cE_{\mathrm{model}}\}
+\sum_{k=0}^{K-1}\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right]\\
+&\qquad\le(2+2\sqrt2)H\sqrt{SL}\,
+\E\!\left[\sum_{k,h}\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}\right]
+\le O\bigl(H^2S\sqrt{AK}\,L\bigr).
+\end{align*}
+在 $\cE_{\mathrm{model}}$ 的补集上，使用
+$0\le V_0^\star(s_0)-V_0^{\pi^k}(s_0)\le H$，得到
+\[
+\E\!\left[\ind\{\cE_{\mathrm{model}}^c\}
+\sum_{k=0}^{K-1}\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right]
+\le\Prb(\cE_{\mathrm{model}}^c)KH\le\delta KH.
+\]
+合并即完成证明。
+\end{proofcn}
+
+\subsection{改进的遗憾界}
+
+定理 6.1 的简单分析用
+$\|\Phat_h^k-P_h^\star\|_1\|\Vhat_{h+1}^k\|_\infty$
+控制模型误差项
+$(\Phat_h^k-P_h^\star)^\top\Vhat_{h+1}^k$，因而引入了多余的 $\sqrt S$ 因子。本节细化这一论证，把主导项对状态数的依赖改进为
+$\widetilde O(H^2\sqrt{SAK})$，代价是增加一个低阶项。主导项对 $(S,A,K)$ 的依赖在只差关于 $H$ 的因子的意义下是最优的（生成模型下的相关样本复杂度结果见第二章）。第 6.6 节将讨论极小极大遗憾率和更尖锐的界。
+
+\begin{theorem}[UCBVI 遗憾界（精细分析）]
+使用式 (6.1) 的探索奖励运行 UCBVI（算法 6）。存在普适常数 $C>0$，使得对任意 $\delta\in(0,1)$，令
+\[
+L:=\ln\!\left(\frac{2S^2AHK}{\delta}\right),
+\]
+则期望遗憾满足
+\[
+R_K\le C\left(H^2\sqrt{SAK}\,L+H^3S^2A\,L\ln(1+K)\right)+\delta KH.
+\]
+特别地，取 $\delta=1/(KH)$，可得
+\[
+R_K=\widetilde O\bigl(H^2\sqrt{SAK}+H^3S^2A\bigr).
+\]
+\end{theorem}
+
+证明遵循与第 6.4 节相同的模板：乐观性、单回合分解和计数。新的核心工具是 Bernstein--Freedman 型界。它控制
+\[
+(\Phat_h^k-P_h^\star)^\top(\Vhat_{h+1}^k-V_{h+1}^\star)
+\]
+时不会在主导项中付出 $\sqrt S$ 因子。
+
+\subsubsection{Bernstein 型转移界}
+
+首先给出每个后继状态概率的逐点经验 Bernstein 界。可以对指标变量对应的鞅差应用 Freedman 不等式（引理 A.7），再对 $(h,s,a,s',k)$ 取并集界来证明它。
+
+\begin{lemma}[逐点经验 Bernstein 界]
+固定 $\delta\in(0,1)$，令 $L=\ln(2S^2AHK/\delta)$。以至少 $1-\delta$ 的概率，对所有阶段 $h\in\{0,\ldots,H-1\}$、所有 $(s,a)\in\cS\times\cA$、所有 $s'\in\cS$ 和所有回合 $k\in\{0,\ldots,K-1\}$，同时有
+\[
+|\Phat_h^k(s'\mid s,a)-P_h^\star(s'\mid s,a)|
+\le2\sqrt{\frac{P_h^\star(s'\mid s,a)L}{N_h^k(s,a)+1}}
++\frac{4L}{N_h^k(s,a)+1}.
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定 $(h,s,a,s')$，简记 $p:=P_h^\star(s'\mid s,a)$。对回合指标
+$i\in\{0,\ldots,K-1\}$ 定义
+\[
+X_i:=\ind\{(s_h^i,a_h^i,s_{h+1}^i)=(s,a,s')\}
+-\ind\{(s_h^i,a_h^i)=(s,a)\}p.
+\]
+则 $(X_i)_{i\ge0}$ 是满足 $|X_i|\le1$ 的鞅差序列，并且
+\[
+\sum_{i=0}^{k-1}X_i=N_h^k(s,a,s')-pN_h^k(s,a).
+\]
+此外，
+\[
+\sum_{i=0}^{k-1}\E[X_i^2\mid\cH_{<i}]
+=p(1-p)N_h^k(s,a)\le pN_h^k(s,a).
+\]
+Freedman 不等式（引理 A.7）及标准反演表明：以至少 $1-\delta'$ 的概率，对所有 $k$ 同时有
+\[
+|N_h^k(s,a,s')-pN_h^k(s,a)|
+\le\sqrt{2pN_h^k(s,a)\ln(1/\delta')}
++\frac23\ln(1/\delta').
+\]
+两边除以 $N_h^k(s,a)\vee1$，并使用
+$N_h^k(s,a)\vee1\ge(N_h^k(s,a)+1)/2$，即可在略微放松常数后得到所述界。最后取
+$\delta'=\delta/(S^2AHK)$，并对所有 $(h,s,a,s')$ 取并集界。
+\end{proofcn}
+
+一个方便的推论是：当 $f$ 非负时，形如 $(\Phat-P^\star)^\top f$ 的线性泛函满足一个\emph{自界定}不等式。这正是最终得到改进的 $\sqrt{SAK}$ 依赖的关键一步。
+
+\begin{lemma}[自界定转移误差]
+在引理 6.8 的事件上，对所有 $h,k,s,a$ 以及所有函数 $f:\cS\to[0,H]$，
+\[
+\left|\bigl(\Phat_h^k(\cdot\mid s,a)-P_h^\star(\cdot\mid s,a)\bigr)^\top f\right|
+\le\frac{P_h^\star(\cdot\mid s,a)^\top f}{H}+c_h^k(s,a),
+\]
+其中
+\[
+c_h^k(s,a):=\frac{cH^2SL}{N_h^k(s,a)+1},
+\]
+$c>0$ 为普适常数。
+\end{lemma}
+
+\begin{proofcn}
+固定 $(h,k,s,a)$，简记 $\Phat:=\Phat_h^k(\cdot\mid s,a)$、
+$P:=P_h^\star(\cdot\mid s,a)$、$N:=N_h^k(s,a)$。由引理 6.8 和 $f\ge0$，
+\[
+|(\Phat-P)^\top f|
+\le\sum_{s'}f(s')|\Phat(s')-P(s')|\le T_1+T_2,
+\]
+其中
+\[
+T_1:=\sum_{s'}f(s')\,2\sqrt{\frac{P(s')L}{N+1}},
+\qquad
+T_2:=\sum_{s'}f(s')\frac{4L}{N+1}.
+\]
+对线性项，由于 $H\ge1$，
+\[
+T_2\le\frac{4SHL}{N+1}\le\frac{4H^2SL}{N+1}.
+\]
+对平方根项，由 Cauchy--Schwarz 不等式，
+\begin{align*}
+T_1
+&\le2\sqrt{\frac{L}{N+1}}\sum_{s'}\sqrt{P(s')}f(s')\\
+&\le2\sqrt{\frac{SL}{N+1}}\sqrt{\sum_{s'}P(s')f(s')^2}
+=2\sqrt{\frac{SL}{N+1}}\sqrt{Pf^2}.
+\end{align*}
+由于 $0\le f\le H$，有 $f^2\le Hf$，故 $Pf^2\le HPf$，进而
+\[
+T_1\le2\sqrt{\frac{HSL}{N+1}}\sqrt{Pf}
+=\sqrt{\frac{4H^2SL}{N+1}\cdot\frac{Pf}{H}}.
+\]
+对 $u=(Pf)/H$ 和 $v=4H^2SL/(N+1)$ 应用
+$\sqrt{uv}\le(u+v)/2$，得到
+\[
+T_1\le\frac{Pf}{H}+\frac{2H^2SL}{N+1}.
+\]
+合并 $T_1$ 与 $T_2$ 的界，并把常数吸收到 $c$ 中，即得结论。
+\end{proofcn}
+
+\subsubsection{递归控制乐观间隙}
+
+对每个回合 $k$，定义乐观间隙
+\[
+\Delta_h^k(s):=\Vhat_h^k(s)-V_h^\star(s)\ge0,
+\]
+其中非负性在 $\cE_{\mathrm{model}}$ 上由引理 6.4 保证。下面的引理表明
+$\Delta_h^k$ 满足一个有用的递推式。
+
+\begin{lemma}[间隙递推]
+假设 $\cE_{\mathrm{model}}$ 成立（故 $\Vhat^k\ge V^\star$），且引理 6.9 成立。则对每个回合 $k$、阶段 $h$ 和状态 $s$，令 $a=\pi_h^k(s)$，有
+\[
+\Delta_h^k(s)
+\le2b_h^k(s,a)+c_h^k(s,a)
++\left(1+\frac1H\right)
+\E_{s'\sim P_h^\star(\cdot\mid s,a)}[\Delta_{h+1}^k(s')].
+\]
+因此，对每个 $h$ 和 $s$，
+\begin{align*}
+\Delta_h^k(s)
+&\le\E\!\left[\left.
+\sum_{\tau=h}^{H-1}\left(1+\frac1H\right)^{\tau-h}
+\bigl(2b_\tau^k(s_\tau,a_\tau)+c_\tau^k(s_\tau,a_\tau)\bigr)
+\ \right|\ s_h=s,\pi^k\right]\\
+&\le e\,\E\!\left[\left.
+\sum_{\tau=h}^{H-1}\bigl(2b_\tau^k(s_\tau,a_\tau)+c_\tau^k(s_\tau,a_\tau)\bigr)
+\ \right|\ s_h=s,\pi^k\right].
+\end{align*}
+\end{lemma}
+
+\begin{proofcn}
+固定 $(k,h,s)$，令 $a=\pi_h^k(s)$。由
+$\Vhat_h^k(s)\le\Qhat_h^k(s,a)$ 和
+$V_h^\star(s)\ge Q_h^\star(s,a)$，
+\begin{align*}
+\Delta_h^k(s)
+&\le\Qhat_h^k(s,a)-Q_h^\star(s,a)\\
+&=b_h^k(s,a)+\Phat_h^k(\cdot\mid s,a)^\top\Vhat_{h+1}^k
+-P_h^\star(\cdot\mid s,a)^\top V_{h+1}^\star.
+\end{align*}
+写成 $\Vhat_{h+1}^k=V_{h+1}^\star+\Delta_{h+1}^k$ 并展开，得到
+\[
+\Delta_h^k(s)\le b_h^k(s,a)
++(\Phat_h^k-P_h^\star)^\top V_{h+1}^\star
++(\Phat_h^k)^\top\Delta_{h+1}^k.
+\]
+在 $\cE_{\mathrm{model}}$ 上，引理 6.3 控制中间项；结合探索奖励的选取（以及
+$\ln(2S^2AHK/\delta)\le2\ln(2SAHK/\delta)$），该项可在常数因子意义下被
+$b_h^k(s,a)$ 吸收，因而额外贡献一个 $+b_h^k(s,a)$。
+
+对剩余项，写成
+\[
+(\Phat_h^k)^\top\Delta_{h+1}^k
+=(P_h^\star)^\top\Delta_{h+1}^k
++(\Phat_h^k-P_h^\star)^\top\Delta_{h+1}^k,
+\]
+并对最后一个内积应用引理 6.9，取 $f=\Delta_{h+1}^k$。由于
+$(P_h^\star)^\top\Delta_{h+1}^k
+=\E_{s'\sim P_h^\star(\cdot\mid s,a)}[\Delta_{h+1}^k(s')]$，可得所述一步递推式。
+
+展开该递推式即得加权求和界；最后利用对所有整数 $m\ge0$ 均有
+$(1+1/H)^m\le e$。
+\end{proofcn}
+
+\subsubsection{单回合遗憾界与求和}
+
+利用精细递推式，可以用相同的 $2b+c$ 项（相差一个常数因子）控制单回合遗憾，而完全不必使用
+$\|\Phat-P^\star\|_1\|\Vhat\|_\infty$。
+
+\begin{lemma}[精细的单回合界]
+假设 $\cE_{\mathrm{model}}$ 以及引理 6.9--6.10 的条件成立。则对每个回合 $k$，
+\[
+V_0^\star(s_0)-V_0^{\pi^k}(s_0)
+\le e\sum_{h=0}^{H-1}
+\E_{(s_h,a_h)\sim d_h^{\pi^k}}
+\bigl[2b_h^k(s_h,a_h)+c_h^k(s_h,a_h)\bigr].
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定回合 $k$，简记 $\pi=\pi^k$。在 $\cE_{\mathrm{model}}$ 上，由乐观性（引理 6.4），
+\[
+V_0^\star(s_0)-V_0^\pi(s_0)
+\le\Vhat_0^k(s_0)-V_0^\pi(s_0).
+\]
+应用单回合分解（引理 6.5）：
+\[
+\Vhat_0^k(s_0)-V_0^\pi(s_0)
+\le\sum_{h=0}^{H-1}\E_{d_h^\pi}
+\bigl[b_h^k+(\Phat_h^k-P_h^\star)^\top\Vhat_{h+1}^k\bigr].
+\]
+写成 $\Vhat_{h+1}^k=V_{h+1}^\star+\Delta_{h+1}^k$，则
+\[
+(\Phat_h^k-P_h^\star)^\top\Vhat_{h+1}^k
+=(\Phat_h^k-P_h^\star)^\top V_{h+1}^\star
++(\Phat_h^k-P_h^\star)^\top\Delta_{h+1}^k.
+\]
+由引理 6.3 和探索奖励的定义，第一项至多为 $b_h^k$，所以
+\[
+\Vhat_0^k(s_0)-V_0^\pi(s_0)
+\le\sum_{h=0}^{H-1}\E_{d_h^\pi}
+\bigl[2b_h^k+(\Phat_h^k-P_h^\star)^\top\Delta_{h+1}^k\bigr].
+\]
+接着对 $f=\Delta_{h+1}^k$ 应用引理 6.9：
+\[
+(\Phat_h^k-P_h^\star)^\top\Delta_{h+1}^k
+\le\frac{(P_h^\star)^\top\Delta_{h+1}^k}{H}+c_h^k.
+\]
+令 $\alpha_h^k(s,a):=2b_h^k(s,a)+c_h^k(s,a)$。合并上式得
+\[
+\Vhat_0^k(s_0)-V_0^\pi(s_0)
+\le\sum_{h=0}^{H-1}\E_{d_h^\pi}[\alpha_h^k]
++\frac1H\sum_{h=0}^{H-1}\E_{d_h^\pi}[(P_h^\star)^\top\Delta_{h+1}^k].
+\]
+由塔式法则，在 $\pi$ 下
+$\E_{d_h^\pi}[(P_h^\star)^\top\Delta_{h+1}^k]
+=\E[\Delta_{h+1}^k(s_{h+1})]$。使用引理 6.10 的展开界并交换求和次序，
+\begin{align*}
+\frac1H\sum_{h=0}^{H-1}\E[\Delta_{h+1}^k(s_{h+1})]
+&\le\frac1H\sum_{h=0}^{H-1}\sum_{\tau=h+1}^{H-1}
+\left(1+\frac1H\right)^{\tau-h-1}\E_{d_\tau^\pi}[\alpha_\tau^k]\\
+&=\sum_{\tau=0}^{H-1}\E_{d_\tau^\pi}[\alpha_\tau^k]\cdot
+\frac1H\sum_{j=0}^{\tau-1}\left(1+\frac1H\right)^j\\
+&\le(e-1)\sum_{\tau=0}^{H-1}\E_{d_\tau^\pi}[\alpha_\tau^k],
+\end{align*}
+其中使用了几何级数恒等式以及 $(1+1/H)^\tau\le e$。代回即得
+\[
+\Vhat_0^k(s_0)-V_0^\pi(s_0)
+\le e\sum_{h=0}^{H-1}\E_{d_h^\pi}[\alpha_h^k],
+\]
+也就是所述结论。
+\end{proofcn}
+
+\begin{proofcn}[定理 6.7]
+令 $\cE$ 为 $\cE_{\mathrm{model}}$ 与引理 6.8 中事件的交集；两个事件均以失败概率 $\delta/2$ 调用。于是
+$\Prb(\cE)\ge1-\delta$，且在 $\cE$ 上，引理 6.11 的所有条件均成立。
+
+把期望遗憾分解为
+\begin{align*}
+R_K
+&=\E\!\left[\ind\{\cE\}\sum_{k=0}^{K-1}
+\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right]\\
+&\quad+\E\!\left[\ind\{\cE^c\}\sum_{k=0}^{K-1}
+\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right].
+\end{align*}
+在 $\cE$ 上，由引理 6.11 和全期望公式，
+\begin{align*}
+&\E\!\left[\ind\{\cE\}\sum_{k=0}^{K-1}
+\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right]\\
+&\qquad\le e\,\E\!\left[\sum_{k=0}^{K-1}\sum_{h=0}^{H-1}
+\bigl(2b_h^k(s_h^k,a_h^k)+c_h^k(s_h^k,a_h^k)\bigr)\right].
+\end{align*}
+
+对探索奖励项，由
+$b_h^k(s,a)\le2H\sqrt{L/(N_h^k(s,a)+1)}$ 和计数引理（引理 6.6），
+\begin{align*}
+\sum_{k,h}2b_h^k(s_h^k,a_h^k)
+&\le4H\sqrt L\sum_{k,h}\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}\\
+&\le8H^2\sqrt{SAK\,L}.
+\end{align*}
+对 $c$ 项，由于 $c_h^k(s,a)=cH^2SL/(N_h^k(s,a)+1)$，
+\begin{align*}
+\sum_{k,h}c_h^k(s_h^k,a_h^k)
+&=cH^2SL\sum_{h=0}^{H-1}\sum_{s,a}\sum_{i=1}^{N_h^K(s,a)}\frac1i\\
+&\le cH^2SL\cdot(HSA)\ln(1+K)\\
+&=O\bigl(H^3S^2A\,L\ln(1+K)\bigr).
+\end{align*}
+在 $\cE^c$ 上，使用平凡界
+$0\le V_0^\star(s_0)-V_0^{\pi^k}(s_0)\le H$，得到
+\[
+\E\!\left[\ind\{\cE^c\}\sum_{k=0}^{K-1}
+\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right]
+\le\Prb(\cE^c)KH\le\delta KH.
+\]
+合并这些界即得定理。
+\end{proofcn}
+
+\subsection{文献评注与延伸阅读}
+
+本章在遗憾准则下研究有限时域回合制表格型 MDP 中的策略性探索。主要算法模板是“\emph{乐观性 + 规划}”：根据轨迹数据构造经验 MDP，加入探索奖励以鼓励访问不确定的状态--动作对，再在所得乐观模型中进行规划。本章的介绍和证明遵循 Azar 等（2017）的工作；另见 Dann 等（2017）的相关论述。我们首先给出 UCBVI 的简化分析，在忽略对数因子的情况下得到 $H^2S\sqrt{AK}$ 量级的遗憾界；随后概述精细分析，以一个额外低阶项为代价，把主导项对 $S$ 的依赖改进为 $H^2\sqrt{SAK}$（同样忽略对数因子）。
+
+有限 MDP 中最早一批可证明样本高效的探索算法是在 PAC 准则下发展起来的。经典例子包括 E$^3$（Kearns 和 Singh，2002）以及 R-max（Brafman 和 Tennenholtz，2002）；它们分别通过显式的“已知／未知”推理或乐观模型来形式化乐观性。Kakade（2003）的博士论文给出了更广泛的论述和多项改进，其中包括表格型设定下更好的样本复杂度界。
+
+在遗憾框架下，针对持续型（平均奖励）MDP 的一个重要起点是 UCRL2（Jaksch 等，2010）。该工作证明了关于时间长度 $T$ 的 $\widetilde O(\sqrt T)$ 遗憾，同时还依赖直径等结构参数。关于 $T$ 的 $\sqrt T$ 量级在极小极大意义下是最优的；如何改进对其他问题参数的依赖，则推动了大量后续研究。
+
+\vfill
+\begin{center}\small\color{gray}
+—— 第六章完 ——
+\end{center}
+
+\end{document}

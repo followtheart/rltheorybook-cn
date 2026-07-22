@@ -1,0 +1,475 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.35cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{bookmark}
+\begin{document}
+\input{强化学习理论与算法_第七章_中文翻译_设置.tex}
+\maketitle
+\thispagestyle{empty}
+\begin{center}
+\begin{minipage}{0.86\textwidth}\small
+\textbf{译注：}本稿对应原书第七章（源 PDF 第 99--106 页，书内页码 87--94）。公式、假设、定理、命题、引理与算法编号均依原文保留。
+\end{minipage}
+\end{center}
+\clearpage
+\setcounter{section}{6}
+
+\section{线性参数化 MDP}
+
+本章研究线性转移模型下回合制有限时域 MDP 中的策略性探索。我们的目标是得到关于特征维数 $d$（以及时域 $H$）呈多项式增长、但不显式依赖状态数量的遗憾界。
+
+算法模板与表格型 UCBVI（第六章）相呼应：根据数据构造一个乐观模型，在该模型中用价值迭代进行规划，执行所得策略一个回合，然后重复。新的主要困难是：我们不能估计完整的转移表，而必须借助基于已知特征的回归原语，估计动态规划所需的一步前瞻量。
+
+第三章反复强调的一个主题是：只有在满足某种\emph{闭包}条件时，线性特征才能带来 $\operatorname{poly}(d)$ 保证。动态规划产生的回归目标必须仍可由已有数据学习，这就是 Bellman 完备性。本章假设的线性转移模型对转移部分施加了这一思想的一个\emph{更强}版本：无论价值函数多么非线性，它在真实动力学下的一步前瞻仍能用特征线性表示。因此，即使回归目标依赖算法自身的价值估计，乐观价值迭代内部的最小二乘步骤依然是正确设定的。
+
+一种常见的更强模型还假设奖励对于相同特征也是线性的。在该假设下，\emph{整个} Bellman 备份（奖励加转移）都在一个线性函数类中闭合，与第三章的线性 Bellman 完备性条件完全一致。本章保留奖励已知的设定，以突出主要统计困难：如何从轨迹数据中学习转移效应。
+
+\subsection{设定：在线回合制学习与遗憾}
+
+我们采用第六章的回合制协议和遗憾准则。MDP 的时域为 $H$，状态空间为 $\cS$（可以非常大，但假设有限，以便矩阵记号有明确定义），动作空间为 $\cA$，固定初始状态为 $s_0$。转移依赖阶段：
+$\{P_h^\star(\cdot\mid s,a)\}_{h=0}^{H-1}$。
+
+奖励是确定、已知且有界的：
+\[
+r_h(s,a)\in[0,1],\qquad
+h\in\{0,\ldots,H-1\},\quad(s,a)\in\cS\times\cA.
+\]
+（未知和/或随机奖励可通过经验均值再加一个 Hoeffding 型奖励项来处理；为专注于转移学习，我们不再展开这一点。）
+
+学习算法运行 $K$ 个回合。在第 $k$ 个回合，它选择一个可能依赖历史的非平稳策略
+$\pi^k=\{\pi_h^k\}_{h=0}^{H-1}$，随后执行该策略生成轨迹
+\[
+s_0^k=s_0,\qquad a_h^k=\pi_h^k(s_h^k),\qquad
+s_{h+1}^k\sim P_h^\star(\cdot\mid s_h^k,a_h^k),\quad h=0,\ldots,H-1.
+\]
+对任意策略 $\pi$，定义真实 MDP 中第 $h$ 阶段的价值
+\[
+V_h^\pi(s):=\E\!\left[\left.\sum_{t=h}^{H-1}r_t(s_t,a_t)\ \right|\ s_h=s,\pi,P^\star\right],
+\qquad V_h^\star(s):=\max_\pi V_h^\pi(s).
+\]
+简记 $V^\pi:=V_0^\pi(s_0)$ 和 $V^\star:=V_0^\star(s_0)$。$K$ 个回合上的（伪）遗憾为
+\[
+R_K:=\E\!\left[\sum_{k=0}^{K-1}(V^\star-V^{\pi^k})\right].
+\]
+我们还会使用第 $h$ 阶段的占用测度（定义同第六章）：对任意策略 $\pi$，
+\[
+d_h^\pi(s,a):=\Prb(s_h=s,a_h=a\mid s_0,\pi,P^\star).
+\]
+
+\subsection{线性 MDP 模型}
+
+我们假设转移核对于已知特征是线性的。令
+$\phi:\cS\times\cA\to\R^d$ 为已知特征映射。
+
+\begin{assumption}[线性转移模型]
+存在特征映射 $\phi:\cS\times\cA\to\R^d$，满足
+$\sup_{s,a}\|\phi(s,a)\|_2\le1$；并存在未知参数
+$\{\mu_h^\star\}_{h=0}^{H-1}$，其中
+$\mu_h^\star\in\R^{|\cS|\times d}$，使得对所有 $h$ 和 $(s,a)$，
+\[
+P_h^\star(\cdot\mid s,a)=\mu_h^\star\phi(s,a),
+\]
+且右侧是 $\cS$ 上的有效概率分布。
+
+此外，假设如下归一化界成立：对每个 $f:\cS\to\R$ 和每个
+$h\in\{0,\ldots,H-1\}$，
+\[
+\| (\mu_h^\star)^\top f\|_2\le\sqrt d\,\|f\|_\infty.
+\]
+\end{assumption}
+
+假设 7.1 带来一种低秩结构：若把转移模型视为从状态--动作对映射到后继状态分布的矩阵，其秩至多为 $d$。若取 $\phi$ 为 $(s,a)$ 的独热编码，就可恢复表格型 MDP；此时 $d=|\cS||\cA|$，模型不再受到约束。
+
+上述算子范数条件的唯一作用，是控制表示 Bellman 备份的某些线性系数的大小。它是一种方便的归一化，也可按需替换为一般常数。
+
+\subsection{关键性质：Bellman 备份对于特征是线性的}
+
+假设 7.1 的一个基本推论是：对任意有界函数 $f:\cS\to\R$，条件期望
+$(P_h^\star f)(s,a)$ 对 $\phi(s,a)$ 是线性的。
+
+\begin{lemma}[$P_h^\star f$ 的线性化]
+固定阶段 $h$ 和函数 $f:\cS\to\R$，定义
+\[
+w_{h,f}^\star:=(\mu_h^\star)^\top f\in\R^d.
+\]
+则对所有 $(s,a)$，
+\[
+(P_h^\star f)(s,a)
+:=\E_{s'\sim P_h^\star(\cdot\mid s,a)}[f(s')]
+=\phi(s,a)^\top w_{h,f}^\star.
+\]
+此外，若 $\|f\|_\infty\le H$，则
+$\|w_{h,f}^\star\|_2\le H\sqrt d$。
+\end{lemma}
+
+\begin{proofcn}
+由假设 7.1，$P_h^\star(\cdot\mid s,a)=\mu_h^\star\phi(s,a)$，因此
+\begin{align*}
+(P_h^\star f)(s,a)
+&=\sum_{s'\in\cS}f(s')P_h^\star(s'\mid s,a)\\
+&=f^\top\mu_h^\star\phi(s,a)
+=\phi(s,a)^\top(\mu_h^\star)^\top f
+=\phi(s,a)^\top w_{h,f}^\star.
+\end{align*}
+范数界来自假设 7.1 的第二部分：
+\[
+\|w_{h,f}^\star\|_2
+=\|(\mu_h^\star)^\top f\|_2
+\le\sqrt d\,\|f\|_\infty\le H\sqrt d.
+\]
+\end{proofcn}
+
+如果转移参数 $\{\mu_h^\star\}$ 已知，就能通过逆向动态规划计算最优价值：
+\[
+V_H^\star\equiv0,\qquad
+Q_h^\star(s,a)=r_h(s,a)+(P_h^\star V_{h+1}^\star)(s,a),
+\qquad
+V_h^\star(s)=\max_{a\in\cA}Q_h^\star(s,a).
+\]
+引理 7.2 表明，即使 $V_{h+1}^\star$ 本身不一定是线性的，函数
+$(s,a)\mapsto(P_h^\star V_{h+1}^\star)(s,a)$ 仍总是关于 $\phi(s,a)$ 线性。因此，核心统计问题是在规划过程中遇到的价值函数 $f$ 上，准确估计线性泛函
+$(P_h^\star f)(s,a)$。
+
+\paragraph{注：一种强完备性——所有函数的备份均落入线性张成空间.}
+引理 7.2 可以看作该模型背后的关键“完备性”性质。第三章把 Bellman 完备性表述为给定线性函数类 $\cF$ 的闭包要求
+$f\in\cF\Rightarrow\mathcal T_hf\in\cF$。本章对转移部分采用了更强的假设：对每个阶段 $h$，映射
+\[
+f:\cS\to\R
+\quad\longmapsto\quad
+\bigl((s,a)\mapsto(P_h^\star f)(s,a)\bigr)
+\]
+把\emph{每个}有界函数 $f$（而不只是线性函数）映入 $\operatorname{span}(\phi)$。正因为如此，即使代入的价值函数——例如 $V_{h+1}^\star$ 或乐观迭代量 $\Vhat_{h+1}^k$——高度非线性（包含对动作取最大值以及截断），最小二乘估计仍然可行。算法不要求 $f$ 本身是线性的，只要求一步条件期望 $P_h^\star f$ 能用 $\phi(s,a)$ 线性表示。
+
+\subsection{Lin-UCBVI：岭回归与乐观规划}
+
+下面定义一个岭回归原语，用于估计 $(P_h^\star f)(s,a)$，并借此构造一种 UCBVI 风格的乐观价值迭代算法。
+
+\subsubsection{$(P_h^\star f)(s,a)$ 的逐阶段岭回归}
+
+固定正则化参数 $\lambda>0$。对每个回合 $k$ 和阶段 $h$，定义第 $k$ 回合开始前在阶段 $h$ 的数据集
+\[
+\cD_h^k:=\{(s_h^i,a_h^i,s_{h+1}^i)\}_{i=0}^{k-1}.
+\]
+令 $x_h^i:=\phi(s_h^i,a_h^i)\in\R^d$，并定义正则化设计矩阵
+\[
+\Lambda_h^k:=\lambda I+\sum_{i=0}^{k-1}x_h^i(x_h^i)^\top.
+\]
+给定任意函数 $f:\cS\to\R$，定义线性系数
+$w_{h,f}^\star=(\mu_h^\star)^\top f$ 的岭估计量
+\[
+\what_{h,f}^k:=(\Lambda_h^k)^{-1}
+\sum_{i=0}^{k-1}x_h^if(s_{h+1}^i),
+\qquad
+(\Phat_h^kf)(s,a):=\phi(s,a)^\top\what_{h,f}^k.
+\]
+算法只会通过这样的线性泛函 $(\Phat_h^kf)(s,a)$ 使用 $\Phat_h^k$。
+
+\subsubsection{乐观规划与策略选择}
+
+固定探索奖励尺度 $\beta>0$，并定义 UCB 风格的探索奖励
+\[
+b_h^k(s,a):=\beta\|\phi(s,a)\|_{(\Lambda_h^k)^{-1}},
+\qquad
+\|u\|_{(\Lambda_h^k)^{-1}}:=\sqrt{u^\top(\Lambda_h^k)^{-1}u}.
+\]
+（后文将利用关于算法产生的随机价值函数的一致置信界来选择 $\beta$。）
+
+定义依赖阶段的截断算子
+\[
+\operatorname{clip}_{[0,H-h]}(x):=\min\{H-h,\max\{0,x\}\}.
+\]
+在第 $k$ 个回合开始时，Lin-UCBVI 通过逆向递推计算乐观 $Q$ 函数和价值函数。初始化
+$\Vhat_H^k(\cdot)\equiv0$，并对 $h=H-1,\ldots,0$ 定义
+\begin{equation*}
+\Qhat_h^k(s,a):=\operatorname{clip}_{[0,H-h]}\!\left(
+r_h(s,a)+b_h^k(s,a)+(\Phat_h^k\Vhat_{h+1}^k)(s,a)
+\right),
+\tag{7.1}
+\end{equation*}
+以及
+\begin{equation*}
+\Vhat_h^k(s):=\max_{a\in\cA}\Qhat_h^k(s,a),
+\qquad
+\pi_h^k(s)\in\arg\max_{a\in\cA}\Qhat_h^k(s,a).
+\tag{7.2}
+\end{equation*}
+随后执行策略 $\pi^k=\{\pi_h^k\}_{h=0}^{H-1}$ 一个回合，并更新设计矩阵。
+
+我们假设式 (7.2) 中对 $a\in\cA$ 的最大化在计算上可行，例如 $\cA$ 有限，或算法能够访问适当的优化预言机。
+
+\subsection{遗憾保证与分析}
+
+下面控制 Lin-UCBVI 的期望遗憾。论证与表格型 UCBVI 类似：先证明关于依赖价值的回归目标的一致置信结论，再证明乐观性和单回合性能分解，最后用椭圆势函数求和。
+
+\begin{theorem}[Lin-UCBVI 的遗憾]
+假设线性转移模型（假设 7.1）成立，且奖励满足
+$r_h(s,a)\in[0,1]$。以正则化参数 $\lambda\ge1$ 和探索奖励
+\[
+b_h^k(s,a)=\beta\|\phi(s,a)\|_{(\Lambda_h^k)^{-1}}
+\]
+运行 Lin-UCBVI（算法 7）。固定 $\delta\in(0,1)$。假设 $\beta$ 的选择使命题 7.4 中的一致置信事件以至少 $1-\delta$ 的概率成立，则期望遗憾满足
+\[
+R_K=\E\!\left[\sum_{k=0}^{K-1}(V^\star-V^{\pi^k})\right]
+\le c\beta H\sqrt{Kd\log\!\left(1+\frac K\lambda\right)}+\delta KH,
+\]
+其中 $c>0$ 为普适常数。
+
+特别地，可按推论 A.17 取 $\beta=\beta_{K,\delta/H}$（逐阶段应用并对 $h$ 取并集界），从而
+$\beta=\widetilde O(Hd)$，因此
+\[
+R_K=\widetilde O\bigl(H^2\sqrt{d^3K}\bigr).
+\]
+\end{theorem}
+
+\algobox{算法 7\quad Lin-UCBVI（带 UCB 奖励的最小二乘价值迭代）}{
+\textbf{输入：}时域 $H$，回合数 $K$，正则化参数 $\lambda>0$，探索奖励尺度 $\beta>0$。
+\begin{enumerate}[label=\arabic*:,leftmargin=2em]
+  \item 对所有 $h\in\{0,\ldots,H-1\}$，初始化 $\Lambda_h^0\leftarrow\lambda I$。
+  \item 对 $k=0,1,\ldots,K-1$：
+  \begin{enumerate}[label=(\alph*),leftmargin=2em]
+    \item 令 $\Vhat_H^k(\cdot)\equiv0$。
+    \item 对 $h=H-1,H-2,\ldots,0$：
+    \[
+    \what_{h,\Vhat_{h+1}^k}^k\leftarrow(\Lambda_h^k)^{-1}
+    \sum_{i=0}^{k-1}\phi(s_h^i,a_h^i)\Vhat_{h+1}^k(s_{h+1}^i),
+    \]
+    定义
+    $(\Phat_h^k\Vhat_{h+1}^k)(s,a)=
+    \phi(s,a)^\top\what_{h,\Vhat_{h+1}^k}^k$，再由式 (7.1) 定义 $\Qhat_h^k$，并由式 (7.2) 定义 $\Vhat_h^k$ 与 $\pi_h^k$。
+    \item 执行 $\pi^k$：令 $s_0^k=s_0$；对 $h=0,\ldots,H-1$，选择
+    $a_h^k=\pi_h^k(s_h^k)$，并采样
+    $s_{h+1}^k\sim P_h^\star(\cdot\mid s_h^k,a_h^k)$。
+    \item 对 $h=0,1,\ldots,H-1$，更新
+    \[
+    \Lambda_h^{k+1}\leftarrow\Lambda_h^k+
+    \phi(s_h^k,a_h^k)\phi(s_h^k,a_h^k)^\top.
+    \]
+  \end{enumerate}
+\end{enumerate}}
+
+\subsubsection{依赖价值的目标的一致置信界}
+
+对每个阶段 $h$，算法使用样本
+$\{(s_h^i,a_h^i,s_{h+1}^i)\}_{i<k}$ 拟合岭回归，随后在随机价值函数
+$f=\Vhat_{h+1}^k$ 上查询拟合模型。下面的命题正是证明 UCB 奖励有效所需的一致化步骤。
+
+\begin{proposition}[一致模型置信性]
+固定 $\delta\in(0,1)$。以至少 $1-\delta$ 的概率，对所有回合
+$k\in\{0,\ldots,K-1\}$、所有阶段 $h\in\{0,\ldots,H-1\}$、所有
+$(s,a)\in\cS\times\cA$，以及 Lin-UCBVI 产生的
+$f=\Vhat_{h+1}^k$，同时有
+\[
+|(\Phat_h^kf)(s,a)-(P_h^\star f)(s,a)|
+\le\beta\|\phi(s,a)\|_{(\Lambda_h^k)^{-1}}.
+\]
+\end{proposition}
+
+\begin{proofcn}
+固定阶段 $h$。考虑引理 A.15（附录 A.6.1）中的乐观价值函数类 $\cF$，并把参数选得足够大，使其包含算法产生的迭代量：
+\begin{itemize}
+  \item 已知奖励偏移 $r_h(s,a)$ 可按引理 A.15 后的注释处理；
+  \item 取最大值与截断可交换，且截断是 $\|\cdot\|_\infty$ 下的压缩映射（引理 A.14）；
+  \item 对所有 $k,h$，确定性地有
+  \[
+  \|\what_{h,\Vhat_{h+1}^k}^k\|_2
+  \le\frac1\lambda\sum_{i<k}\|\phi(s_h^i,a_h^i)\|_2
+  \|\Vhat_{h+1}^k\|_\infty
+  \le\frac{HK}{\lambda},
+  \]
+  因此可取 $L=HK/\lambda$。
+\end{itemize}
+
+在假设 7.1 下，推论 A.17 中的线性条件期望条件 (A.3) 成立，其中
+$w_f^\star=(\mu_h^\star)^\top f$；并且由引理 7.2，
+$\|w_f^\star\|_2\le H\sqrt d$。
+
+在该阶段以失败概率 $\delta/H$ 应用推论 A.17，再对
+$h\in\{0,\ldots,H-1\}$ 取并集界，即得所述事件。
+\end{proofcn}
+
+下文分析均以命题 7.4 中的事件发生为条件。
+
+\subsubsection{乐观性与单回合界}
+
+\begin{lemma}[乐观性]
+在命题 7.4 的事件上，对每个回合 $k$、阶段 $h$ 和状态 $s$，均有
+\[
+\Vhat_h^k(s)\ge V_h^\star(s).
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定回合 $k$，对 $h$ 作逆向归纳。当 $h=H$ 时，
+$\Vhat_H^k\equiv0=V_H^\star$。假设逐点有
+$\Vhat_{h+1}^k\ge V_{h+1}^\star$。
+
+固定 $(s,a)$。由于 $P_h^\star(\cdot\mid s,a)$ 是概率分布，且
+$\Vhat_{h+1}^k\ge V_{h+1}^\star$，有
+\[
+(P_h^\star V_{h+1}^\star)(s,a)
+\le(P_h^\star\Vhat_{h+1}^k)(s,a).
+\]
+对 $f=\Vhat_{h+1}^k$ 应用命题 7.4，得到
+\[
+(P_h^\star\Vhat_{h+1}^k)(s,a)
+\le(\Phat_h^k\Vhat_{h+1}^k)(s,a)+b_h^k(s,a).
+\]
+因此
+\[
+Q_h^\star(s,a)
+=r_h(s,a)+(P_h^\star V_{h+1}^\star)(s,a)
+\le r_h(s,a)+b_h^k(s,a)+(\Phat_h^k\Vhat_{h+1}^k)(s,a).
+\]
+因为 $Q_h^\star(s,a)\in[0,H-h]$，截断至 $[0,H-h]$ 会保持该不等式，所以
+$Q_h^\star(s,a)\le\Qhat_h^k(s,a)$。对 $a$ 取最大值即得
+$V_h^\star(s)\le\Vhat_h^k(s)$。
+\end{proofcn}
+
+\begin{lemma}[单回合奖励界]
+在命题 7.4 的事件上，对每个回合 $k$，
+\[
+V^\star-V^{\pi^k}
+\le2\sum_{h=0}^{H-1}
+\E_{(s_h,a_h)\sim d_h^{\pi^k}}[b_h^k(s_h,a_h)].
+\]
+\end{lemma}
+
+\begin{proofcn}
+固定回合 $k$，简记 $\pi=\pi^k$、$\Vhat_h=\Vhat_h^k$、
+$\Phat_h=\Phat_h^k$、$b_h=b_h^k$。由乐观性（引理 7.5），
+$V^\star-V^\pi\le\Vhat_0(s_0)-V^\pi$。定义
+$\Delta_h(s):=\Vhat_h(s)-V_h^\pi(s)$，于是 $\Delta_H\equiv0$。
+
+在置信事件上，
+\[
+(\Phat_h\Vhat_{h+1})(s,a)
+\ge(P_h^\star\Vhat_{h+1})(s,a)-b_h(s,a)
+\ge-b_h(s,a).
+\]
+因此
+$r_h(s,a)+b_h(s,a)+(\Phat_h\Vhat_{h+1})(s,a)\ge r_h(s,a)\ge0$，截断只可能减小该表达式。
+
+对阶段 $h$ 的任意状态 $s$，利用
+$\pi_h(s)\in\arg\max_a\Qhat_h(s,a)$，以及 $\Qhat_h$ 由 Bellman 型表达式截断得到，有
+\[
+\Vhat_h(s)=\Qhat_h(s,\pi_h(s))
+\le r_h(s,\pi_h(s))+b_h(s,\pi_h(s))
++(\Phat_h\Vhat_{h+1})(s,\pi_h(s)).
+\]
+另一方面，
+\[
+V_h^\pi(s)=r_h(s,\pi_h(s))+(P_h^\star V_{h+1}^\pi)(s,\pi_h(s)).
+\]
+两式相减，并写成 $\Vhat_{h+1}=V_{h+1}^\pi+\Delta_{h+1}$，得到
+\begin{align*}
+\Delta_h(s)
+&\le b_h(s,\pi_h(s))
++\bigl((\Phat_h-P_h^\star)\Vhat_{h+1}\bigr)(s,\pi_h(s))\\
+&\quad+(P_h^\star\Delta_{h+1})(s,\pi_h(s)).
+\end{align*}
+沿真实 MDP 中策略 $\pi$ 的轨迹取期望，并从 $h=0$ 到 $H-1$ 展开（使用
+$\Delta_H\equiv0$），得到
+\[
+\Vhat_0(s_0)-V^\pi
+\le\sum_{h=0}^{H-1}\E_{d_h^\pi}\!\left[
+b_h(s_h,a_h)+
+\bigl((\Phat_h-P_h^\star)\Vhat_{h+1}\bigr)(s_h,a_h)
+\right].
+\]
+最后，由命题 7.4，
+\[
+\left|\bigl((\Phat_h-P_h^\star)\Vhat_{h+1}\bigr)(s,a)\right|
+\le b_h(s,a),
+\]
+结论随即成立。
+\end{proofcn}
+
+\subsubsection{通过椭圆势函数求和}
+
+\begin{proofcn}[定理 7.3]
+令 $\cE$ 表示命题 7.4 中的事件。在 $\cE$ 上，由引理 7.6，对每个回合 $k$ 有
+\[
+V^\star-V^{\pi^k}
+\le2\sum_{h=0}^{H-1}
+\E[b_h^k(s_h^k,a_h^k)\mid\cH_{<k}],
+\]
+因为 $b_h^k$ 关于 $\cH_{<k}$ 可测，而 $(s_h^k,a_h^k)$ 在真实 MDP 中服从
+$\pi^k$ 的占用分布。因此，由 $\ind\{\cE\}\le1$ 和塔式法则，
+\[
+\E\!\left[\ind\{\cE\}\sum_{k=0}^{K-1}(V^\star-V^{\pi^k})\right]
+\le2\E\!\left[\sum_{k=0}^{K-1}\sum_{h=0}^{H-1}b_h^k(s_h^k,a_h^k)\right].
+\]
+代入 $b_h^k(s,a)=\beta\|\phi(s,a)\|_{(\Lambda_h^k)^{-1}}$，得到
+\[
+\E\!\left[\ind\{\cE\}\sum_{k=0}^{K-1}(V^\star-V^{\pi^k})\right]
+\le2\beta\sum_{h=0}^{H-1}
+\E\!\left[\sum_{k=0}^{K-1}
+\|\phi(s_h^k,a_h^k)\|_{(\Lambda_h^k)^{-1}}\right].
+\]
+
+固定阶段 $h$，记 $x_k:=\phi(s_h^k,a_h^k)$、
+$\Lambda_k:=\Lambda_h^k$，于是
+$\Lambda_{k+1}=\Lambda_k+x_kx_k^\top$ 且 $\Lambda_0=\lambda I$。由于
+$\lambda\ge1$ 且 $\|x_k\|_2\le1$，有
+$\|x_k\|_{\Lambda_k^{-1}}^2\le1$。标准对数行列式论证（矩阵行列式引理；见第五章引理 5.11）给出
+\[
+\sum_{k=0}^{K-1}\|x_k\|_{\Lambda_k^{-1}}^2
+\le2\log\frac{\det(\Lambda_K)}{\det(\Lambda_0)}.
+\]
+此外，
+\[
+\Lambda_K=\lambda I+\sum_{k=0}^{K-1}x_kx_k^\top
+\preceq(\lambda+K)I,
+\]
+所以
+$\det(\Lambda_K)/\det(\Lambda_0)\le(1+K/\lambda)^d$，从而
+\[
+\sum_{k=0}^{K-1}\|x_k\|_{\Lambda_k^{-1}}^2
+\le2d\log\!\left(1+\frac K\lambda\right).
+\]
+由 Cauchy--Schwarz 不等式，
+\[
+\sum_{k=0}^{K-1}\|x_k\|_{\Lambda_k^{-1}}
+\le\sqrt{K\sum_{k=0}^{K-1}\|x_k\|_{\Lambda_k^{-1}}^2}
+\le\sqrt{2Kd\log\!\left(1+\frac K\lambda\right)}.
+\]
+对 $h=0,\ldots,H-1$ 求和，在 $\cE$ 上得到
+\[
+\sum_{k=0}^{K-1}(V^\star-V^{\pi^k})
+\le c\beta H\sqrt{Kd\log\!\left(1+\frac K\lambda\right)},
+\]
+其中 $c>0$ 为普适常数。
+
+在补集 $\cE^c$ 上，使用 $0\le V^\star-V^{\pi^k}\le H$，得到
+\[
+\E\!\left[\ind\{\cE^c\}\sum_{k=0}^{K-1}(V^\star-V^{\pi^k})\right]
+\le\Prb(\cE^c)KH\le\delta KH.
+\]
+合并即完成证明。
+\end{proofcn}
+
+\subsection{文献评注与延伸阅读}
+
+为了使 MDP 学习在统计和计算上高效，可以采用多种方式给模型施加线性结构。Jiang 等（2017）提出的一种有用的统一视角是：许多这类模型具有低 Bellman 秩；类似的复杂度度量还包括见证秩（witness rank；Sun 等，2019a）。第八章将再次讨论这些概念。
+
+本章采用的特定线性转移模型
+$P_h(\cdot\mid s,a)=\mu_h^\star\phi(s,a)$ 由 Jin 等（2020）提出并分析，它建立在 Yang 和 Wang（2019a,b）关于线性参数化 MDP 的早期算法进展之上。该模型的一个显著特点是：未知参数 $\mu_h^\star$ 的环境维度为 $S\times d$，但遗憾界可以仅以 $d$（和 $H$）的多项式增长，而不显式依赖 $S$。特别地，算法完全不必估计整个转移模型；它只估计规划所需的线性泛函 $(P_h^\star f)(s,a)$。
+
+另一类模型把转移概率直接参数化为已知特征 $\phi(s,a,s')$ 的线性组合；例如参见 Modi 等（2020b）、Jia 等（2020）、Ayoub 等（2020b）和 Zhou 等（2020）。这些模型的转移模型通常有 $O(d)$ 个自由参数，而
+$P_h(\cdot\mid s,a)=\mu_h^\star\phi(s,a)$ 模型有 $S\cdot d$ 个自由参数。因此，两种观点不能直接比较：环境参数数量更少，本身并不能决定可学习性，也不能决定遗憾对 $(d,H)$ 的尖锐依赖。
+
+本章采用的模型化实现方式——只估计与 Bellman 相关的线性预测，而不是完整模型——也以相关形式出现在其他设定中；关于对抗性污染情形中的一个例子，参见 Lykouris 等（2019）。
+
+最后，推广到有限维特征之外时（例如 RKHS 设定），通常会用信息增益量代替维数参数 $d$；相关工作可参见 Agarwal 等（2020a）。
+
+\vfill
+\begin{center}\small\color{gray}
+—— 第七章完 ——
+\end{center}
+
+\end{document}

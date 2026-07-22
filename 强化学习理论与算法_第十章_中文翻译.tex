@@ -1,0 +1,211 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.35cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools,microtype,xcolor,fancyhdr,hyperref,bookmark,tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\begin{document}\maketitle\thispagestyle{empty}
+\input{强化学习理论与算法_第十章_中文翻译_设置.tex}
+\begin{center}\begin{minipage}{.86\textwidth}\small\textbf{译注：}对应原书第十章（源 PDF 第 131--141 页，书内页码 119--129）。公式、命题、定理、引理、推论与图编号依原文保留。\end{minipage}\end{center}\clearpage
+\setcounter{section}{9}
+\section{最优性}
+
+本章研究精确计算梯度时策略梯度方法的全局收敛性质，主要关注例 9.1 的表格型 softmax 策略类。给定初始状态分布 $\rho\in\Delta(\cS)$，最终目标是
+\[\max_{\theta\in\Theta}V^{\pi_\theta}(\rho).\]
+即使最终按 $\rho$ 衡量性能，在另一初始分布 $\mu$ 下优化通常也有帮助：
+\[\max_{\theta\in\Theta}V^{\pi_\theta}(\mu).\]
+回顾归一化折扣状态访问分布
+\[d_\mu^\pi(s):=(1-\gamma)\E_{s_0\sim\mu}\left[\sum_{t=0}^\infty\gamma^t\mathbf1\{s_t=s\}\right].\]
+我们将反复使用
+\begin{equation*}d_\mu^\pi(s)\ge(1-\gamma)\mu(s)\quad\forall s\in\cS.\tag{10.1}\end{equation*}
+本章研究普通策略梯度、对数障碍正则化变体和自然策略梯度。核心信息是：一阶平稳性本身不足以保证全局最优，但额外结构可以恢复强保证。
+
+\subsection{消失梯度与覆盖的必要性}
+小梯度不一定意味着近似最优。若策略极少访问有奖励状态，学习信号几乎从不出现，梯度便可能很小。
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}[>=Latex,state/.style={circle,draw,minimum size=7mm},every node/.style={font=\small}]
+\node[state](s0){$s_0$};\node[state,right=11mm of s0](s1){$s_1$};\node[right=9mm of s1](d){$\cdots$};\node[state,right=9mm of d](sh){$s_H$};\node[state,right=11mm of sh](e){$s_{H+1}$};
+\draw[->](s0)--node[above]{$a_1$}(s1);\draw[->](s1)--node[above]{$a_1$}(d);\draw[->](d)--node[above]{$a_1$}(sh);\draw[->](sh)--node[above]{$a_1$}(e);
+\draw[->](s1)to[bend left=35]node[below]{$a_2$}(s0);\draw[->](sh)to[bend left=35]node[below]{$a_2$}(d);\draw[->](s0)edge[loop below]node{$a_3,a_4$}(s0);
+\end{tikzpicture}
+\caption{消失梯度反例：长度为 $H+2$ 的确定性链式 MDP。除 $r(s_{H+1},a_1)=1$ 外奖励均为 $0$。}\label{fig:chain10}
+\end{figure}
+
+图~\ref{fig:chain10} 的初始状态为 $s_0$，$\gamma=H/(H+1)$，采用直接参数化
+\[\pi_\theta(a_i\mid s)=\theta_{s,a_i},\ i=1,2,3,
+\qquad\pi_\theta(a_4\mid s)=1-\theta_{s,a_1}-\theta_{s,a_2}-\theta_{s,a_3}.\]
+参数维数为 $3|\cS|$。若每个状态向右动作的概率都小于 $1/4$，到达终点的概率随 $H$ 指数衰减。
+
+\begin{proposition}[次优参数处的消失梯度]
+考虑图 10.1 的链式 MDP。若 $0<\theta<1$ 逐分量成立，且所有 $s$ 上均有 $\theta_{s,a_1}<1/4$，则对所有
+\[k\le\frac{H}{40\log(2H)}-1\]
+都有
+\[\|\nabla_\theta^kV^{\pi_\theta}(s_0)\|\le(1/3)^{H/4},\]
+其中范数为算子范数。此外，
+\[V^\star(s_0)-V^{\pi_\theta}(s_0)\ge\frac{H+1}{8}-\frac{(H+1)^2}{3H}.\]
+\end{proposition}
+证明从略，见文献评注。即使精确梯度乃至许多高阶导数都可能在高度次优参数处指数级小，故一般非凸优化保证不能单独推出全局收敛。
+
+\subsection{softmax 策略的策略梯度上升}
+softmax 参数化为
+\[\pi_\theta(a\mid s)=\frac{e^{\theta_{s,a}}}{\sum_{a'}e^{\theta_{s,a'}}}.\]
+直接微分得到
+\[\frac{\partial\log\pi_\theta(a\mid s)}{\partial\theta_{s',a'}}
+=\mathbf1\{s=s'\}(\mathbf1\{a=a'\}-\pi_\theta(a'\mid s)).\]
+
+\begin{lemma}
+对 softmax 策略类，
+\begin{equation*}
+\frac{\partial V^{\pi_\theta}(\mu)}{\partial\theta_{s,a}}
+=\frac1{1-\gamma}d_\mu^{\pi_\theta}(s)\pi_\theta(a\mid s)A^{\pi_\theta}(s,a).
+\tag{10.2}
+\end{equation*}
+\end{lemma}
+\begin{proofcn}
+由定理 9.4 的优势形式，固定 $(s',a')$ 后，期望中第一项为
+$\pi_\theta(a'\mid s')A^{\pi_\theta}(s',a')$，第二项为
+$\pi_\theta(a'\mid s')\sum_a\pi_\theta(a\mid s')A^{\pi_\theta}(s',a)=0$，代入即得。
+\end{proofcn}
+式 (10.2) 明确显示覆盖问题：坐标 $(s,a)$ 的有效学习率被
+$d_\mu^{\pi_\theta}(s)\pi_\theta(a\mid s)$ 缩放。普通策略梯度更新为
+\begin{equation*}\theta^{(t+1)}=\theta^{(t)}+\eta\nabla_\theta V^{\pi_{\theta^{(t)}}}(\mu).\tag{10.3}\end{equation*}
+记 $\pi^{(t)}=\pi_{\theta^{(t)}}$、$V^{(t)}=V^{\pi_{\theta^{(t)}}}$。
+
+\begin{theorem}[softmax 参数化的全局收敛]
+采用式 (10.3)，假设对所有 $s$ 有 $\mu(s)>0$。若
+$\eta\le(1-\gamma)^3/8$，则对每个状态 $s$，
+$V^{(t)}(s)\to V^\star(s)$（$t\to\infty$）。
+\end{theorem}
+证明从略。该结果是渐近的，最坏收敛速度可能极慢。$\mu$ 的全支撑条件不可缺少；否则，对另一性能分布 $\rho$ 很关键但不在 $d_\mu^{\pi_\theta}$ 支撑中的状态可能得不到更新。
+
+\subsection{对数障碍正则化}
+softmax 参数可能变得很大，使策略趋于确定性并让某些动作概率极小。为此引入惩罚小概率的障碍。定义
+$\KL(p\|q)=\E_{x\sim p}[\log(p(x)/q(x))]$，并令 $\Unif(\cX)$ 表示有限集 $\cX$ 上的均匀分布。正则化目标为
+\begin{align*}
+L_\lambda(\theta)&:=V^{\pi_\theta}(\mu)-\lambda\E_{s\sim\Unif(\cS)}
+[\KL(\Unif(\cA)\|\pi_\theta(\cdot\mid s))]\\
+&=V^{\pi_\theta}(\mu)+\frac{\lambda}{|\cS||\cA|}\sum_{s,a}\log\pi_\theta(a\mid s)+\lambda\log|\cA|.
+\tag{10.4}
+\end{align*}
+更新为
+\begin{equation*}\theta^{(t+1)}=\theta^{(t)}+\eta\nabla_\theta L_\lambda(\theta^{(t)}).\tag{10.5}\end{equation*}
+
+\begin{theorem}[对数障碍正则化]
+若 $\|\nabla_\theta L_\lambda(\theta)\|_2\le\epsilon_{\rm opt}$ 且
+$\epsilon_{\rm opt}\le\lambda/(2|\cS||\cA|)$，则对任意初始分布 $\rho$，
+\[V^{\pi_\theta}(\rho)\ge V^\star(\rho)-\frac{2\lambda}{1-\gamma}
+\left\|\frac{d_\rho^{\pi^\star}}{\mu}\right\|_\infty.\]
+\end{theorem}
+\begin{proofcn}
+由性能差异引理，
+\[V^\star(\rho)-V^{\pi_\theta}(\rho)
+\le\frac1{1-\gamma}\sum_s d_\rho^{\pi^\star}(s)\max_aA^{\pi_\theta}(s,a).\]
+只需证明 $\max_aA^{\pi_\theta}(s,a)\le2\lambda/(|\cS|\mu(s))$。固定满足
+$A^{\pi_\theta}(s,a)\ge0$ 的 $(s,a)$。由式 (10.2)，
+\begin{equation*}
+\frac{\partial L_\lambda}{\partial\theta_{s,a}}
+=\frac{d_\mu^{\pi_\theta}(s)\pi_\theta(a\mid s)A^{\pi_\theta}(s,a)}{1-\gamma}
++\frac\lambda{|\cS|}\left(\frac1{|\cA|}-\pi_\theta(a\mid s)\right).
+\tag{10.6}
+\end{equation*}
+非负优势与梯度界先给出
+$\pi_\theta(a\mid s)\ge1/(2|\cA|)$。从 (10.6) 解出优势，并用
+$|\partial L_\lambda/\partial\theta_{s,a}|\le\epsilon_{\rm opt}$，得到
+\[A^{\pi_\theta}(s,a)\le\frac{1-\gamma}{d_\mu^{\pi_\theta}(s)}
+\left(2|\cA|\epsilon_{\rm opt}+\frac\lambda{|\cS|}\right)
+\le\frac{2(1-\gamma)\lambda}{|\cS|d_\mu^{\pi_\theta}(s)}.
+\]
+再用 (10.1) 即得所需逐状态界。代回性能差异式并提出最大比值，便得到结论。
+\end{proofcn}
+称 $\|d_\rho^{\pi^\star}/\mu\|_\infty$ 为\emph{分布失配系数}。障碍防止动作概率消失，$\mu$ 则需覆盖 $\rho$ 相关状态。
+
+\begin{corollary}[对数障碍正则化的迭代复杂度]
+假设 $L_\lambda$ 为 $\beta_\lambda$-光滑，且
+\[\beta_\lambda\le\frac{8\gamma}{(1-\gamma)^3}+\frac{2\lambda}{|\cS|}.\]
+从均匀策略 $\theta^{(0)}=0$ 出发，以步长 $1/\beta_\lambda$ 运行 (10.5)。令
+\[\lambda:=\frac{\epsilon(1-\gamma)}{2\|d_\rho^{\pi^\star}/\mu\|_\infty}.\]
+若
+\[T\ge\frac{320|\cS|^2|\cA|^2}{(1-\gamma)^6\epsilon^2}
+\left\|\frac{d_\rho^{\pi^\star}}\mu\right\|_\infty^2,\]
+则 $\min_{0\le t<T}\{V^\star(\rho)-V^{(t)}(\rho)\}\le\epsilon$。
+\end{corollary}
+\begin{proofcn}
+定理 10.4 表明，只需使某个迭代点满足
+$\|\nabla L_\lambda\|_2\le\lambda/(2|\cS||\cA|)$。均匀初始化时正则项为零，且
+$0\le L_\lambda(\theta^{(0)})$、$L_\lambda(\theta)\le1/(1-\gamma)$。由引理 9.8，
+\[\min_{t<T}\|\nabla L_\lambda(\theta^{(t)})\|_2^2
+\le\frac{2\beta_\lambda}{(1-\gamma)T}.\]
+因此 $T\ge8\beta_\lambda|\cS|^2|\cA|^2/((1-\gamma)\lambda^2)$ 足够。代入
+$\beta_\lambda$ 的界，并利用有意义情形下 $\lambda\le1$，可放松为
+$T\ge80|\cS|^2|\cA|^2/((1-\gamma)^4\lambda^2)$；再代入所选 $\lambda$ 即得。
+\end{proofcn}
+
+常用熵正则项 $|\cS|^{-1}\sum_s\mathcal H(\pi_\theta(\cdot\mid s))$ 是有界的；而
+$\KL(\Unif(\cA)\|\pi_\theta(\cdot\mid s))$ 在任一动作概率趋零时发散。上述证明关键依赖这种更强惩罚。
+
+\subsection{自然策略梯度}
+参数密度 $p_\theta$ 的 Fisher 信息矩阵为
+$\E_{x\sim p_\theta}[\nabla\log p_\theta(x)\nabla\log p_\theta(x)^\top]$。对策略，定义
+\[F_\rho(\theta):=\E_{s\sim d_\rho^{\pi_\theta},a\sim\pi_\theta(\cdot\mid s)}
+[\nabla\log\pi_\theta(a\mid s)\nabla\log\pi_\theta(a\mid s)^\top].\]
+NPG 更新为
+\begin{equation*}\theta^{(t+1)}=\theta^{(t)}+\eta F_\rho(\theta^{(t)})^\dagger
+\nabla_\theta V^{(t)}(\rho),\tag{10.7}\end{equation*}
+其中 $\dagger$ 为 Moore--Penrose 伪逆。本节直接关于 $\rho$ 优化。
+
+\begin{lemma}[softmax NPG 即软策略迭代]
+softmax 参数化下，
+\[\theta^{(t+1)}=\theta^{(t)}+\frac\eta{1-\gamma}A^{(t)}+\eta v,\]
+其中 $v_{s,a}=c_s$ 为依赖状态的偏移。因此
+\[\pi^{(t+1)}(a\mid s)=
+\frac{\pi^{(t)}(a\mid s)e^{\eta A^{(t)}(s,a)/(1-\gamma)}}{Z_t(s)},
+\quad Z_t(s)=\sum_a\pi^{(t)}(a\mid s)e^{\eta A^{(t)}(s,a)/(1-\gamma)}.\]
+\end{lemma}
+\begin{proofcn}
+令 $\bar w_s=\sum_a\pi(a\mid s)w_{s,a}$。softmax 导数给出
+$w^\top\nabla\log\pi(a\mid s)=w_{s,a}-\bar w_s$，从而
+\[[F_\rho(\theta)w]_{s,a}=d_\rho^\pi(s)\pi(a\mid s)(w_{s,a}-\bar w_s).\]
+与 (10.2) 比较可知，$F_\rho w=\nabla V^\pi$ 的解满足
+$w_{s,a}-\bar w_s=A^\pi(s,a)/(1-\gamma)$，即
+$w=A^\pi/(1-\gamma)+v$。伪逆选取最小范数解；状态偏移在 softmax 中抵消，得到乘法权重更新。
+\end{proofcn}
+
+\begin{lemma}[NPG 改进下界]
+对任意初始分布 $\mu$，
+\[V^{(t+1)}(\mu)-V^{(t)}(\mu)
+\ge\frac{1-\gamma}{\eta}\E_{s\sim\mu}[\log Z_t(s)]\ge0.\]
+\end{lemma}
+\begin{proofcn}
+Jensen 不等式及 $\E_{a\sim\pi^{(t)}}A^{(t)}(s,a)=0$ 给出 $\log Z_t(s)\ge0$。性能差异引理与更新公式给出
+\[V^{(t+1)}(\mu)-V^{(t)}(\mu)=\frac1\eta\E_{s\sim d_\mu^{(t+1)}}
+[\KL(\pi_s^{(t+1)}\|\pi_s^{(t)})+\log Z_t(s)]
+\ge\frac1\eta\E_{d_\mu^{(t+1)}}\log Z_t(s).\]
+最后用 (10.1) 和 $\log Z_t\ge0$ 即得。
+\end{proofcn}
+
+\begin{theorem}[NPG 的全局收敛]
+以 $\rho$ 运行 NPG (10.7)，初始化 $\theta^{(0)}=0$，步长 $\eta>0$。则
+\[V^{(T)}(\rho)\ge V^\star(\rho)-\frac{\log|\cA|}{\eta T}
+-\frac1{(1-\gamma)^2T}.\]
+\end{theorem}
+\begin{proofcn}
+令 $d^\star=d_\rho^{\pi^\star}$。均匀初始化保证
+$\KL(\pi_s^\star\|\pi_s^{(0)})\le\log|\cA|$。由性能差异引理和 NPG 更新，
+\begin{align*}
+V^\star(\rho)-V^{(t)}(\rho)=\frac1\eta\E_{s\sim d^\star}[&
+\KL(\pi_s^\star\|\pi_s^{(t)})-\KL(\pi_s^\star\|\pi_s^{(t+1)})
++\log Z_t(s)].
+\end{align*}
+引理 10.7 以 $d^\star$ 为初始分布时给出
+$\eta^{-1}\E_{d^\star}\log Z_t\le(1-\gamma)^{-1}
+(V^{(t+1)}(d^\star)-V^{(t)}(d^\star))$。对 $t=0,\ldots,T-1$ 平均；价值单调性使最终次优性不超过平均次优性，两类项分别望远镜求和。再用价值位于 $[0,1/(1-\gamma)]$，即得结论。
+\end{proofcn}
+若取 $\eta\ge(1-\gamma)^2\log|\cA|$，则
+\[V^{(T)}(\rho)\ge V^\star(\rho)-\frac2{(1-\gamma)^2T}.\]
+因此 NPG 在至多 $2/((1-\gamma)^2\epsilon)$ 次迭代后达到 $\epsilon$-最优，且不显式依赖 $|\cS|$。
+
+\subsection{文献评注与延伸阅读}
+自然策略梯度由 Kakade（2001）提出；信息几何视角另见 Bagnell 和 Schneider（2003）、Peters 和 Schaal（2008）。本章收敛结果主要基于 Agarwal 等（2020d）。NPG 速率的证明与变化 MDP 中的在线学习分析（Even-Dar 等，2009）有关；这里的尖锐 $O(1/T)$ 速率来自 Agarwal 等（2020d）。Geist 等（2019）的镜像下降修正策略迭代分析也给出相近保证；Neu 等（2017）观察到在线学习证明可导出 NPG 收敛。
+
+Mei 等（2020）进一步证明，softmax 类的普通策略梯度与熵正则化策略梯度都以渐近 $O(1/t)$ 速率收敛，但一般不期望它们关于 $|\cS|,|\cA|,1/(1-\gamma)$ 和分布失配系数具有有限时间多项式保证。熵正则化在实践中很常见，见 Mnih 等（2016）及 Ahmed 等（2019）。
+\vfill\begin{center}\small\color{gray}—— 第十章完 ——\end{center}
+\end{document}

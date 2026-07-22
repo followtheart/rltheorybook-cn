@@ -1,0 +1,40 @@
+
+\definecolor{deepblue}{HTML}{234A73}
+\definecolor{softblue}{HTML}{EEF4FA}
+\hypersetup{colorlinks=true,linkcolor=deepblue,urlcolor=deepblue,pdfauthor={中文翻译},pdftitle={强化学习：理论与算法——第五章中文翻译}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+\linespread{1.16}
+\setlist{nosep,leftmargin=2.2em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 强化学习：理论与算法}
+\fancyhead[R]{\small 第五章\quad 多臂老虎机与线性老虎机}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+
+\newtheorem{theorem}{定理}[section]
+\newtheorem{proposition}[theorem]{命题}
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{corollary}[theorem]{推论}
+\newenvironment{proofcn}[1][]{\par\noindent\textbf{证明\if\relax\detokenize{#1}\relax\else（#1）\fi.}\ }{\hfill$\square$\par}
+\newenvironment{proofsketch}{\par\noindent\textbf{证明概要.}\ }{\hfill$\square$\par}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prb}{\mathbb{P}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\BALL}{\mathrm{BALL}}
+\newcommand{\UCB}{\mathrm{UCB}}
+\newcommand{\regret}{\mathrm{regret}}
+
+\newcommand{\algobox}[2]{%
+  \begin{center}\setlength{\fboxsep}{9pt}%
+  \fcolorbox{deepblue}{softblue}{\begin{minipage}{0.91\textwidth}
+  \textbf{#1}\par\smallskip #2
+  \end{minipage}}\end{center}}
+
+\title{\vspace{-1.2cm}\textbf{第五章\quad 多臂老虎机与线性老虎机}\\[0.5em]
+\large《Reinforcement Learning: Theory and Algorithms》中文翻译}
+\author{Agarwal 等著\quad 中文翻译稿}
+\date{2026 年}
+

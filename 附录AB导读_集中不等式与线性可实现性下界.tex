@@ -1,0 +1,230 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\begin{document}
+\input{附录AB导读_集中不等式与线性可实现性下界_设置.tex}
+\maketitle
+\vspace{-2.5em}
+
+\begin{kbox}
+\textbf{附录 A（集中不等式）}是全书的概率工具箱：标量集中（Hoeffding）、次高斯变量、鞅集中（Azuma、Freedman）、离散分布的 $\ell_1/\ell_2$ 集中、向量鞅的自归一化界与最小二乘（固定设计 OLS 界、有限类的快速率 ERM 界），以及第 7、8 章使用的 $\epsilon$-网/覆盖数机制与贝尔曼秩损失的一致收敛原语。\textbf{附录 B}给出第三章定理 3.10 的一个较弱但自足的版本：一个“轨迹树”式困难实例——$Q^{\star}$ 精确线性于给定特征、但（动作数取 $\exp(d)$ 后）识别近似最优策略需要 $\exp(\Omega(\min\{d,H\}))$ 次生成模型查询。本导读逐条梳理各结果的表述与证明思路。
+\end{kbox}
+
+\section*{附录 A　集中不等式}
+
+\subsection{标量集中}
+
+\begin{kbox}
+\textbf{引理 A.1（Hoeffding 不等式）}\quad $X_1,\dots,X_n$ i.i.d.、均值 $\mu$、几乎必然落在 $[b_-,b_+]$，$\bar X_n$ 为样本均值。则对任意 $\epsilon>0$，单侧与双侧尾界为
+\[
+\Pr\big(|\bar X_n-\mu|\ge\epsilon\big)\le2\exp\Big(-\frac{2n\epsilon^{2}}{(b_+-b_-)^{2}}\Big);
+\]
+反解双侧界：以概率至少 $1-\delta$，$|\bar X_n-\mu|\le(b_+-b_-)\sqrt{\log(2/\delta)/(2n)}$。
+\end{kbox}
+
+\subsection{次高斯随机变量}
+
+\begin{kbox}
+\textbf{定义 A.2}\quad 实值 $X$ 称 $\sigma$-次高斯，若对所有 $\lambda\in\R$：$\E[\exp(\lambda(X-\E X))]\le\exp(\lambda^{2}\sigma^{2}/2)$。中心高斯 $\mathcal{N}(0,\sigma^{2})$ 是 $\sigma$-次高斯。
+
+\medskip
+\textbf{定理 A.3（尾界）}\quad $\sigma$-次高斯的 $X$ 满足 $\Pr(X-\E X\ge\epsilon)\le\exp(-\epsilon^{2}/2\sigma^{2})$（双侧加因子 2）。
+
+\medskip
+\textbf{引理 A.4（缩放与求和的稳定性）}\quad $cX$ 是 $|c|\sigma$-次高斯；独立的 $\sigma_1$-、$\sigma_2$-次高斯之和是 $\sqrt{\sigma_1^{2}+\sigma_2^{2}}$-次高斯。
+\end{kbox}
+
+\subsection{鞅集中}
+
+\begin{kbox}
+\textbf{定理 A.5（Hoeffding--Azuma，条件次高斯形式）}\quad $(X_t)$ 为鞅差序列（$\E[X_t\mid\mathcal{F}_{t-1}]=0$），且条件 $\sigma_t$-次高斯。则 $\Pr(\sum_t X_t\ge\epsilon)\le\exp\big(-\epsilon^{2}/(2\sum_t\sigma_t^{2})\big)$（双侧加因子 2）。
+
+\medskip
+\textbf{引理 A.6（Bernstein，i.i.d.）}\quad 独立、$\mathrm{Var}\le\sigma^{2}$、$|X_i-\mu|\le b$，则
+\[
+\Pr\big(|\bar X_n-\mu|\ge\epsilon\big)\le2\exp\Big(-\frac{n\epsilon^{2}}{2\sigma^{2}+\frac23b\epsilon}\Big),
+\qquad\text{即以概率 }1-\delta:\;
+|\bar X_n-\mu|\le\sqrt{\frac{2\sigma^{2}\log(2/\delta)}{n}}+\frac{2b\log(2/\delta)}{3n}.
+\]
+方差小时主项由 $\sigma$ 而非幅度 $b$ 支配——第二章方差敏感分析的技术基础。
+
+\medskip
+\textbf{引理 A.7（Freedman，鞅版 Bernstein）}\quad 鞅差 $|X_t|\le M$，可料二次变差 $V_n=\sum_t\E[X_t^{2}\mid\mathcal{F}_{t-1}]$。则 $\Pr(\sum X_i\ge t)\le\exp\big(-t^{2}/(2(V_n+Mt/3))\big)$。
+\end{kbox}
+
+\subsection{离散分布的集中}
+
+\begin{kbox}
+\textbf{命题 A.8}\quad 支撑于 $[d]$ 的分布 $q$、$N$ 个 i.i.d.\ 样本的经验分布 $\widehat q$。以概率至少 $1-\delta$：
+\[
+\|\widehat q-q\|_2\le\frac{1}{\sqrt N}+\sqrt{\frac{\log(1/\delta)}{2N}},
+\qquad\text{从而}\quad
+\|\widehat q-q\|_1\le\sqrt d\Big(\frac{1}{\sqrt N}+\sqrt{\frac{\log(1/\delta)}{2N}}\Big).
+\]
+（有界差分/McDiarmid 的标准应用；第二章命题 2.1 模型精度部分即用此界，$\sqrt d$ 因子正是 $|\bS|^{2}|\bA|$ 样本数的来源。）
+\end{kbox}
+
+\subsection{自归一化界与最小二乘}
+
+\begin{kbox}
+\textbf{引理 A.9（向量鞅的自归一化界，Abbasi-Yadkori 等 2011）}\quad 噪声 $(\varepsilon_t)$ 适应于滤波、条件零均值且条件 $\sigma$-次高斯；$(X_t)\subset\R^{d}$ 适应；$V_t:=V_0+\sum_{i\le t}X_iX_i^{\top}$（$V_0\succ0$）。则以概率至少 $1-\delta$，对\textbf{所有} $t\ge1$ 同时有
+\[
+\Big\|\sum_{i=1}^{t}X_i\varepsilon_i\Big\|_{V_t^{-1}}\le\sigma\sqrt{2\log\Big(\frac{\det(V_t)^{1/2}\det(V_0)^{-1/2}}{\delta}\Big)}.
+\]
+这是线性老虎机（第 5 章）与线性 MDP（第 7 章）置信椭球的核心；“自归一化”指偏差按数据自身的协方差度量。
+
+\medskip
+\textbf{定理 A.10（固定设计 OLS）}\quad 设计 $\{x_i\}_{i=1}^{N}$、响应 $y_i=\langle\theta^{\star},x_i\rangle+\epsilon_i$（独立零均值 $\sigma$-次高斯），$\Lambda=\frac1N\sum x_ix_i^{\top}$ 可逆，$\widehat\theta$ 为 OLS 解。则以概率至少 $1-\delta$：
+\[
+\|\widehat\theta-\theta^{\star}\|_{\Lambda}\le\sigma\cdot\frac{\sqrt d+\sqrt{2\log(1/\delta)}}{\sqrt N}.
+\]
+推导思路：$\widehat\theta-\theta^{\star}=\Lambda^{-1}\frac1N\sum x_i\epsilon_i$，故 $\|\widehat\theta-\theta^{\star}\|_{\Lambda}$ 是一个 $d$ 维次高斯向量的欧氏范数（参见 Hsu 等 2012）。这是第三章 LSVI/LSPE 每阶段回归分析的引擎。
+
+\medskip
+\textbf{引理 A.11（有限类的最小二乘泛化界，“快速率”）}\quad $(X_i,Y_i)$ i.i.d.、$Y\in[0,B]$、$f^{\star}(x)=\E[Y\mid X=x]\in[0,B]$；有限类 $\bF\subseteq\{f:\to[0,B]\}$、$\epsilon_{\mathrm{approx}}=\min_{f}\|f-f^{\star}\|^{2}_{2,\nu}$；$\widehat f$ 为平方损失 ERM。则以概率至少 $1-\delta$：
+\[
+\|\widehat f-f^{\star}\|^{2}_{2,\nu}\le\frac{20B^{2}\ln(2|\bF|/\delta)}{n}+3\,\epsilon_{\mathrm{approx}}.
+\]
+\end{kbox}
+
+\textbf{引理 A.11 证明思路}（第四章 FQI 分析的支柱，值得细看）：对每个 $f$ 定义\textbf{超额损失} $z^{f}_i:=(f(X_i)-Y_i)^{2}-(f^{\star}(X_i)-Y_i)^{2}$。三个关键性质：(i) $|z^{f}_i|\le B^{2}$；(ii) $\E[z^{f}_i]=\|f-f^{\star}\|^{2}_{2,\nu}=:u_f$（交叉项因 $\E[Y\mid X]=f^{\star}$ 消失）；(iii) \textbf{自有界方差}：$\mathrm{Var}(z^{f})\le4B^{2}u_f$——方差被均值控制，这正是快速率（$1/n$ 而非 $1/\sqrt n$）的来源。对每个 $f$ 用 Bernstein（引理 A.6）加并联界得式 (A.1)；再由 ERM 性质 $\frac1n\sum z^{\widehat f}_i\le\frac1n\sum z^{\tilde f}_i$（$\tilde f$ 为最佳逼近者），把 (A.1) 用两次得到关于 $u_{\widehat f}$ 的自指不等式，经 $\sqrt{\alpha u}\le\frac{u}{2}+\frac{\alpha}{2}$ 型吸收整理为 $u_{\widehat f}\le3\epsilon_{\mathrm{approx}}+2\alpha+4\beta$，合并常数即得 $20B^{2}L/n$。
+
+\subsection{其他界：覆盖数与 $\epsilon$-网}
+
+本小节收录第 7 章（线性 MDP 的 UCB-VI 型算法）所需的 $\epsilon$-网机制。
+
+\begin{kbox}
+\textbf{定义 A.12（$\epsilon$-网与覆盖数）}\quad 度量空间中 $N\subseteq\bF$ 是 $\bF$ 的 $\epsilon$-网，若每个 $f\in\bF$ 都有 $\tilde f\in N$ 使 $d(f,\tilde f)\le\epsilon$；覆盖数 $\bN(\bF,\epsilon,d)$ 为最小网的规模。
+
+\medskip
+\textbf{引理 A.13（欧氏球的体积界）}\quad $\bN\big(B^{m}_2(R),\epsilon,\|\cdot\|_2\big)\le(1+2R/\epsilon)^{m}$。证明：取极大 $\epsilon$-分离集（极大性保证它是网），以每点为心作半径 $\epsilon/2$ 的互不相交小球、都含于半径 $R+\epsilon/2$ 的大球，比较体积。
+
+\medskip
+\textbf{引理 A.14（max 与截断是 $\|\cdot\|_{\infty}$ 压缩）}\quad $\|\max_a g_a-\max_a\tilde g_a\|_{\infty}\le\sup_a\|g_a-\tilde g_a\|_{\infty}$；截断映射 $\mathrm{clip}_{[0,M]}$ 是 1-Lipschitz，故同样不增 $\|\cdot\|_{\infty}$ 距离。
+\end{kbox}
+
+\begin{kbox}
+\textbf{引理 A.15（乐观值函数类的覆盖数）}\quad 设 $\|\phi\|_2\le1$。对参数三元组 $(w,\beta,\Lambda)$（$\|w\|_2\le L$、$\beta\in[0,B]$、$\Lambda\succeq\lambda I$）定义
+\[
+f_{w,\beta,\Lambda}(s):=\mathrm{clip}_{[0,H]}\Big(\max_{a}\big(w^{\top}\phi(s,a)+\beta\sqrt{\phi(s,a)^{\top}\Lambda^{-1}\phi(s,a)}\big)\Big),
+\]
+则该函数类 $\bF$ 满足
+\[
+\log\bN(\bF,\epsilon,\|\cdot\|_{\infty})\le d\log\Big(1+\frac{6L}{\epsilon}\Big)+\log\Big(1+\frac{6B}{\sqrt\lambda\,\epsilon}\Big)+\frac{d(d+1)}{2}\log\Big(1+\frac{18B^{2}\sqrt d}{\lambda\epsilon^{2}}\Big).
+\]
+（在 max 内加任意固定有界偏移 $u(s,a)$ 不改变该界：$u$ 在成对差中消去。）
+证明思路：由引理 A.14 化归为控制括号内函数 $g$ 的一致差；对固定 $(s,a)$ 拆三项——$w$ 差（$\le\|w-\tilde w\|_2$）、$\beta$ 差（奖励项 $\le|\beta-\tilde\beta|/\sqrt\lambda$）、$\Lambda^{-1}$ 差（用 $|\sqrt u-\sqrt v|\le\sqrt{|u-v|}$ 与 Frobenius 范数控制）；对三个参数分别按引理 A.13 建网后取积网。
+
+\medskip
+\textbf{引理 A.16（经 $\epsilon$-网的一致自归一化界）}\quad 适应序列 $\|x_t\|_2\le1$、$\Lambda_n=\lambda I+\sum x_tx_t^{\top}$；函数类 $\bF\subseteq\{f:\to[0,H]\}$，每个 $f$ 对应鞅差噪声 $\varepsilon_t(f)$（$|\varepsilon_t(f)|\le H$），且满足稳定性 $|\varepsilon_t(f)-\varepsilon_t(g)|\le2\|f-g\|_{\infty}$（式 A.2）。取 $\|\cdot\|_{\infty}$ 的 $\epsilon$-网 $N_{\epsilon}$。则以概率至少 $1-\delta$，对所有 $n$ 与所有 $f\in\bF$ 同时有
+\[
+\Big\|\sum_{t<n}x_t\varepsilon_t(f)\Big\|_{\Lambda_n^{-1}}\le H\sqrt{2\log\Big(\frac{\det(\Lambda_n)^{1/2}\det(\lambda I)^{-1/2}|N_{\epsilon}|}{\delta}\Big)}+2\epsilon\sqrt n.
+\]
+证明思路：对网中每个 $\tilde f$ 用引理 A.9（失败概率 $\delta/|N_{\epsilon}|$）并联界；一般 $f$ 与最近网点之差经式 (A.2) 逐项 $\le2\epsilon$，残差项 $\|Xu\|_{\Lambda_n^{-1}}\le\|u\|_2\le2\epsilon\sqrt n$——最后一步用 Woodbury 恒等式证 $X^{\top}(\lambda I+XX^{\top})^{-1}X\preceq I$。
+
+\medskip
+\textbf{推论 A.17（乐观值函数类上的一致置信界）}\quad 固定阶段 $h$ 与回合预算 $K$，$x_i=\phi(s^{i}_h,a^{i}_h)$、$\Lambda_k=\lambda I+\sum_{i<k}x_ix_i^{\top}$（$\lambda\ge1$）。设线性条件期望模型：对每个 $f\in\bF$（引理 A.15 的类）存在 $\|w^{\star}_f\|_2\le H\sqrt d$ 使 $\E[f(s_{i+1})\mid\mathcal{F}_i]=x_i^{\top}w^{\star}_f$。定义岭估计 $\widehat w^{k}_f=\Lambda_k^{-1}\sum_{i<k}x_if(s_{i+1})$ 与 $(\widehat P_kf)(s,a)=\phi^{\top}\widehat w^{k}_f$。取 $\epsilon=1/\sqrt K$，则以概率至少 $1-\delta$，对所有 $k\le K$、所有 $f$、所有 $(s,a)$ 同时有
+\[
+\big|(\widehat P_kf)(s,a)-(P^{\star}f)(s,a)\big|\le\beta_{K,\delta}\,\|\phi(s,a)\|_{(\Lambda_k)^{-1}},
+\qquad
+\beta_{K,\delta}=\widetilde O(Hd).
+\]
+证明思路：以 $\varepsilon_i(f)=f(s_{i+1})-\E[f(s_{i+1})\mid\mathcal{F}_i]$ 套引理 A.16（稳定性显然），$\det$ 项用 $\Lambda_k\preceq(\lambda+k)I$ 化简；再把 $\widehat w^{k}_f-w^{\star}_f$ 分解为自归一化噪声项加岭偏置项 $-\lambda\Lambda_k^{-1}w^{\star}_f$，后者由 $\Lambda_k\succeq\lambda I$ 与 $\|w^{\star}_f\|_2\le H\sqrt d$ 控制。引理 A.15 的覆盖数在 $\epsilon=1/\sqrt K$ 处给出 $\widetilde O(d^{2})$ 的对数覆盖，开方后并入 $\beta_{K,\delta}$。
+\end{kbox}
+
+\subsection{贝尔曼秩损失的一致收敛原语（供第 8 章）}
+
+本小节给出可充当第 8 章假设 8.5 中 $\varepsilon_{\mathrm{gen}}(m,H,\delta)$ 的标准一致收敛界（固定阶段 $h$，章内再对 $h$ 并联界）。记号：损失族 $\{\tilde\ell(s,a,s';g):g\in\bH\}$、数据分布 $\nu$、经验均值 $\E_D$ 与总体均值 $\E_{\nu}$。
+
+\begin{kbox}
+\textbf{引理 A.18（有限假设类）}\quad $|\bH|<\infty$、$\|\tilde\ell(\cdot;g)\|_{\infty}\le B$。以概率至少 $1-\delta$：
+\[
+\sup_{g\in\bH}\big|\E_D[\tilde\ell(\cdot;g)]-\E_{\nu}[\tilde\ell(\cdot;g)]\big|\le B\sqrt{\frac{2\ln(2|\bH|/\delta)}{m}}.
+\]
+（Hoeffding + 并联界。）
+
+\medskip
+\textbf{引理 A.19（线性函数类）}\quad 特征 $\|\phi\|_2\le1$，阶段线性类 $\{Q_{h,w}=\langle w,\phi\rangle:\|w\|_2\le W,\|Q_{h,w}\|_{\infty}\le H\}$；假设 $g$ 指定一对权重 $(w_h,w_{h+1})$，一步贝尔曼残差损失 $\ell_h(s,a,s';g)=\langle w_h,\phi(s,a)\rangle-r_h(s,a)-\max_{a'}\langle w_{h+1},\phi(s',a')\rangle$；$V$-版本 $\tilde\ell^{V}_h$ 在均匀探索下用重要性权重 $A\cdot\mathbf{1}\{a=\pi_{h,g}(s)\}$ 加权。则以概率至少 $1-\delta$：
+\[
+\text{(Q-损失)}\;\sup_g\big|\E_D-\E_{\nu}\big|\le3H\sqrt{\frac{2d\ln(1+4Wm)+\ln(1/\delta)}{m}};
+\quad
+\text{(V-损失)}\;\le3AH\sqrt{\frac{2d\ln(1+4AWm)+d\ln(emA)+\ln(1/\delta)}{m}}.
+\]
+证明思路：Q-损失——对权重对建 $\epsilon$-网（体积界），网点用 Hoeffding，网误差经损失的 2-Lipschitz 性（对 $\|w\|_2$）以 $\epsilon=1/(4m)$ 吸收。V-损失多一重困难：贪心指示子 $\mathbf{1}\{a=\pi_{h,g}(s)\}$ 依赖 $w_h$ 且不连续——用\textbf{超平面排列计数}控制：样本上至多 $mA$ 个半空间约束把 $\R^{d}$ 分成至多 $(emA)^{d}$ 个区域，每个区域内所有指示子恒定；对区域并联界（贡献 $d\ln(emA)$ 项），区域内损失恢复 $O(A)$-Lipschitz，再套网论证。
+
+\medskip
+\textbf{引理 A.20（线性类的并：特征选择）}\quad 若 $\bH=\bigcup_{\phi\in\Phi}\bH(\phi)$（有限特征映射候选集 $\Phi$，维数 $s$），则引理 A.19 的界把 $\ln(1/\delta)$ 换成 $\ln(|\Phi|/\delta)$ 后成立。\textbf{稀疏特征选择的特化}：$\Phi$ 取 $[D]$ 的全部 $s$-子集时 $\ln|\Phi|\le s\ln(eD/s)$——代入第 8 章定理 8.6 得到关于 $s$ 多项式、关于 $D$ 仅多项对数的依赖。
+\end{kbox}
+
+\section*{附录 B　线性可实现的 $Q^{\star}$ 也可指数难}
+
+本附录给出一个（轨迹树式的）困难实例：$Q^{\star}$ 在给定特征映射下\textbf{精确线性}，但一旦动作集取 $d$ 的指数大，识别近似最优策略就需要关于 $\min\{d,H\}$ 指数多的查询。这是第三章定理 3.10 的较弱版本（动作数为 $\exp(d)$ 而非多项式），但构造自足、可完整证明。
+
+\begin{kbox}
+\textbf{定理 B.1（线性 $Q^{\star}$ 可实现可以指数难：生成模型）}\quad 固定 $d,H\ge1$。对任何可访问生成模型、以特征映射 $\phi:\bS\times\bA\times[H]\to\R^{d}$ 为输入的算法 $A$，存在有限步数 MDP（$|\bA|=\exp(cd)$）与特征映射，使假设 3.9（每阶段 $Q^{\star}_h$ 线性于 $\phi$）成立，且：若 $A$ 以概率至少 $0.1$ 输出满足 $V^{\pi}_0(s_0)\ge V^{\star}_0(s_0)-0.05$ 的策略，则 $A$ 必须进行至少 $\exp(\Omega(\min\{d,H\}))$ 次生成模型查询。构造沿 Weisz 等 (2021a)。
+\end{kbox}
+
+\subsection{构造（B.1 节）}
+
+固定常数 $\rho\in(0,1/6]$、动作数 $A=|\bA|$。
+
+\paragraph{近正交向量。}取单位向量 $\{v(a)\}_{a\in[A]}\subset\R^{d}$，两两内积绝对值 $\le\rho$；标准球面装填/JL 型论证保证 $A\le\exp(c_0\rho^{2}d)$ 时存在，取 $A=\lfloor\exp(cd)\rfloor$（$c$ 足够小）。
+
+\paragraph{状态空间与转移。}第 $h$ 层非终止状态为\textbf{互异动作序列} $a_{1:h}$（$\bS^{\mathrm{nt}}_0=\{\varnothing\}$），另加吸收终止态 $f$；初始 $s_0=\varnothing$。实例族由特殊动作 $a^{\star}\in[A]$ 索引，记 $M_{a^{\star}}$。转移确定：在非终止 $a_{1:h}$ 处选 $a$——若 $a$ \textbf{重复}路径上已有动作则进入 $f$；若 $a=a^{\star}$ 也进入 $f$；否则延伸为 $a_{1:h}a$。故任何非终止轨迹上动作互异且永不等于 $a^{\star}$。
+
+\paragraph{偏置序列与特征。}$b_0=1$、$b_{h+1}=3\rho b_h$（即 $b_h=(3\rho)^{h}$，$\rho\le1/6$ 时 $3\rho\le1/2$）。特征递归定义：$\phi_h(f,\cdot)=0$；$\phi_0(\varnothing,a)=v(a)$；对 $h\ge1$ 与非终止 $a_{1:h}$：重复动作处 $\phi=0$，新动作 $a$ 处
+\[
+\phi_h(a_{1:h},a)=\big(\langle\phi_{h-1}(a_{1:h-1},a_h),\,v(a)\rangle+b_h\big)\,v(a).
+\]
+即每层特征沿“上一层特征与新方向的相关 + 偏置”传播、方向为 $v(a)$。
+
+\paragraph{参数、$\widetilde Q$ 与奖励。}取 $\theta^{\star}=v(a^{\star})$，定义 $\widetilde Q_h(s,a)=\langle\phi_h(s,a),\theta^{\star}\rangle$、$\widetilde V_h=\max_a\widetilde Q_h$。均值奖励：$h\le H-2$ 层，通往 $f$ 的转移给 $r_h=\widetilde Q_h(s,a)$，通往非终止的转移给常数 $r_h=-b_{h+1}$；末层 $r_{H-1}=\widetilde Q_{H-1}$。学习者查询 $(s,a,h)$ 时观测确定转移与\textbf{带标准高斯噪声}的奖励 $R_h=r_h+\xi_h$、$\xi_h\sim\mathcal{N}(0,1)$ 独立。
+
+\subsection{关键不等式：$a^{\star}$ 处处贪心（B.2 节）}
+
+\begin{kbox}
+\textbf{引理 B.2（新方向相关界）}\quad 对任意 $t$、非终止 $a_{1:t}$、新动作 $a_{t+1}$ 及 $a'\notin\{a_1,\dots,a_{t+1}\}$：
+\[
+\big|\langle\phi_t(a_{1:t},a_{t+1}),\,v(a')\rangle\big|\le\tfrac12 b_{t+1}.
+\]
+归纳证明：$t=0$ 时即近正交性 $\le\rho=\frac13b_1$；归纳步代入特征递归，$|\text{系数}|\le\frac12b_t+b_t=\frac32b_t$，乘以 $|\langle v(a_{t+1}),v(a')\rangle|\le\rho$ 得 $\frac32\rho b_t=\frac12b_{t+1}$。
+
+\medskip
+\textbf{引理 B.3（贪心动作处处为 $a^{\star}$）}\quad 对每层每个非终止状态：$\widetilde Q_h(s_h,a^{\star})\ge\frac12b_h$，而 $\max_{a\ne a^{\star}}\widetilde Q_h(s_h,a)\le\frac14b_h$，故 $a^{\star}$ 处处贪心。
+证明：$a^{\star}$ 方向——由特征递归其 $\widetilde Q$ 值为“相关项 + $b_h$”，相关项由引理 B.2 $\ge-\frac12b_h$。其他方向——重复动作处 $\widetilde Q=0$；新动作 $a\ne a^{\star}$ 处系数 $\le\frac32b_h$ 而 $|\langle v(a),v(a^{\star})\rangle|\le\rho$，得 $\le\frac32\rho b_h\le\frac14b_h$（$\rho\le1/6$）。
+\end{kbox}
+
+\subsection{可实现性与贝尔曼最优性（B.3 节）}
+
+\begin{kbox}
+\textbf{引理 B.4（$\widetilde Q$ 满足贝尔曼最优方程）}\quad 在 $M_{a^{\star}}$ 中 $\widetilde Q_h(s,a)=r_h(s,a)+\E[\widetilde V_{h+1}(s_{h+1})]$ 对所有 $(h,s,a)$ 成立；从而 $\widetilde Q=Q^{\star}$、贪心策略最优、假设 3.9 精确成立。
+证明分支验证：末层与“通往 $f$”的分支由奖励定义直接成立；“通往非终止”的分支——由引理 B.3 下一状态的贪心动作是 $a^{\star}$，而特征递归给出 $\widetilde V_{h+1}(s_{h+1})=\widetilde Q_h(s,a)+b_{h+1}$，恰与该分支奖励 $-b_{h+1}$ 抵消。\textbf{设计精妙之处}：$-b_{h+1}$ 的“继续代价”让延伸路径在贝尔曼意义下与提前终止无差别，使 $Q^{\star}$ 的线性结构全局闭合。
+\end{kbox}
+
+\subsection{定理 B.1 的证明梗概（B.4 节）}
+
+$a^{\star}$ 从 $[A]$ 均匀抽取；特征映射对全族共享，实例只经 $\theta^{\star}=v(a^{\star})$（即末层与终止转移的均值奖励）进入。
+
+\begin{itemize}
+\item \textbf{第 1 步：近似最优迫使在根部识别 $a^{\star}$。}由引理 B.3，根部 $Q^{\star}_0(s_0,a^{\star})=1$ 而其他动作 $\le\rho\le\frac16$；不选 $a^{\star}$ 至少损失 $\frac56$。故输出 $0.05$-最优策略（常数概率）等价于以常数概率识别 $a^{\star}$。
+\item \textbf{第 2 步：不在前 $H-1$ 层碰到 $a^{\star}$ 时，观测只经末层泄露信息。}对 $h\le H-2$ 的任何查询 $(s,a)$、$a\ne a^{\star}$：重复动作给 $\phi=0$、奖励 0；新动作给常数奖励 $-b_{h+1}$——都与 $a^{\star}$ 无关。故在“从未于 $h\le H-2$ 查询动作 $a^{\star}$”的事件 $E^{c}$ 上，记录对 $a^{\star}$ 的依赖只来自末层奖励 $\langle\phi_{H-1}(s,a),\theta^{\star}\rangle$。
+\item \textbf{第 3 步：提早碰到 $a^{\star}$ 需 $\Omega(A)$ 次查询。}$\Pr(E)\le\E[N_{a^{\star}}]$；对均匀 $a^{\star}$ 平均并用 $\sum_a N_a\le T$ 得 $\Pr(E)\le T/A$——$T\ll A$ 时几乎必然从未查到 $a^{\star}$。
+\item \textbf{第 4 步：从末层“泄露”学 $a^{\star}$ 需 $\Omega(\log A/b_{H-1}^{2})$ 次查询。}末层观测为 $\mathcal{N}(\mu_{a^{\star}},1)$，且 $\|\phi_{H-1}\|_2\le\frac32b_{H-1}$ 使任意两实例的均值差 $\le3b_{H-1}$；单次查询 KL $\le O(b_{H-1}^{2})$，链式法则下 $T$ 次总 KL $\le O(Tb_{H-1}^{2})$，Fano 型界要求 $T\gtrsim\log A/b_{H-1}^{2}$。而 $b_{H-1}=(3\rho)^{H-1}\le2^{-(H-1)}$，该项为 $\exp(\Omega(H))$。
+\item \textbf{第 5 步：合并。}$T\ge\Omega\big(\min\{A,\;\log A/b_{H-1}^{2}\}\big)$；代入 $A=\exp(\Theta(d))$ 得 $T\ge\exp(\Omega(\min\{d,H\}))$（至多项式因子）；取 $H=\Theta(d)$ 即 $\exp(\Omega(d))$。
+\end{itemize}
+
+\paragraph{与第三章的呼应。}此构造展示了下界的两难机制：要么\textbf{大海捞针}地在指数大的动作集中撞见 $a^{\star}$（第 3 步），要么从被 $(3\rho)^{H}$ \textbf{几何衰减}压扁的末层信号中做统计检验（第 4 步）——两条路都指数昂贵。第三章正文引用的 Weisz 等 (2021b) 进一步把动作数压到 $(d,H)$ 的多项式（定理 3.10 的形式），代价是构造大幅复杂化。
+
+\vspace{1.2em}
+\begin{center}\rule{0.6\textwidth}{0.4pt}\end{center}
+{\small 说明：本文件为原书附录 A 与附录 B 的中文\textbf{学习摘要}，由 Claude 依据上传的原书 PDF 整理，用概述性语言重述内容，并非原文的逐句翻译。原书为受版权保护的工作草稿（作者：Alekh Agarwal, Kiant\'e Brantley, Nan Jiang, Sham M. Kakade, Wen Sun），完整细节、全部证明与练习请参阅原书。}
+
+\end{document}

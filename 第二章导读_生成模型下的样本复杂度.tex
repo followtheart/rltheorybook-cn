@@ -1,0 +1,227 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{mdframed}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\color{deep}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{mid}}{\thesubsection}{0.6em}{}
+\begin{document}
+\input{第二章导读_生成模型下的样本复杂度_设置.tex}
+\maketitle
+\vspace{-2.5em}
+
+\begin{kbox}
+本章开启表格型强化学习样本复杂度的研究，核心是一个极小极大（minimax）问题：以问题规模 $(|\bS|,|\bA|)$、精度 $\epsilon$、失败概率 $\delta$ 与有效步数（$H$ 或 $(1-\gamma)^{-1}$）为参数，需要多少转移样本才能 (i) 估计最优动作值函数 $Q^{\star}$，或 (ii) 输出 $\epsilon$-近似最优策略？全章在\textbf{生成模型}设定下展开：可对任意 $(s,a)$ 查询模拟器获得独立样本 $s'\sim P(\cdot\mid s,a)$ 与奖励（为清晰起见假设奖励确定，此假设温和——表格型设定的统计难点在于学习 $P$）。本导读用概述性语言梳理全章内容，定理给出完整表述，证明保留思路概要。
+\end{kbox}
+
+\paragraph{两个引导性问题。}（1）为了近似最优地行动，是否必须先学出精确的世界模型？转移核有 $|\bS|^{2}|\bA|$ 个参数，朴素的“先学 $P$ 再规划”直觉暗示需要约 $|\bS|^{2}|\bA|$ 个样本。本章主要结论之一是这一直觉过于悲观：借助生成模型，可用\textbf{关于模型规模次线性}的样本数（除步数与对数因子外按 $|\bS||\bA|$ 而非 $|\bS|^{2}|\bA|$ 缩放）计算出近似最优策略。（2）长步数下如何理解精度？折扣问题中值的自然量级是 $1/(1-\gamma)$，加性误差 $\epsilon$ 应相对该量级解读；更重要的是，单步误差会随时间复合——从恒等式 $Q^{\pi}=(I-\gamma P^{\pi})^{-1}r$ 可见 $\gamma\uparrow1$ 时单步量到长期值的映射愈发敏感。于是本章的中心问题是：达到期望（相对）精度时，对有效步数的\textbf{正确依赖}是什么？能否避免最坏情形误差传播带来的额外“步数放大”因子？
+
+\section{热身：朴素的基于模型方法}
+
+最朴素的“基于模型”策略：对每个 $(s,a)$ 查询模拟器 $N$ 次，用经验频率构造经验转移核
+\[
+\Ph(s'\mid s,a):=\frac{\mathrm{count}(s',s,a)}{N},
+\]
+得到经验 MDP $\Mh$，然后在 $\Mh$ 中规划。总查询数为 $|\bS||\bA|N$。
+
+\begin{kbox}
+\textbf{命题 2.1}\quad 存在绝对常数 $c$：固定 $\epsilon\in(0,\tfrac{1}{1-\gamma})$、$\delta\in(0,1)$，若总样本数
+\[
+|\bS||\bA|N\;\ge\;\frac{c}{(1-\gamma)^{4}}\cdot\frac{|\bS|^{2}|\bA|\log\!\big(c|\bS||\bA|/\delta\big)}{\epsilon^{2}},
+\]
+则以概率至少 $1-\delta$ 同时有：
+\begin{itemize}
+\item \textbf{模型精度}：$\max_{s,a}\big\|P(\cdot\mid s,a)-\Ph(\cdot\mid s,a)\big\|_{1}\le(1-\gamma)^{2}\epsilon$；
+\item \textbf{一致值精度}：对\textbf{所有}平稳策略 $\pi$，$\|Q^{\pi}-\Qh^{\pi}\|_{\infty}\le\epsilon$；
+\item \textbf{近似最优规划}：设 $\pih^{\star}$ 为 $\Mh$ 中最优策略，则 $\|\Qh^{\star}-Q^{\star}\|_{\infty}\le\epsilon$，且 $\|Q^{\pih^{\star}}-Q^{\star}\|_{\infty}\le2\epsilon$。
+\end{itemize}
+\end{kbox}
+
+证明依赖两条基础引理：
+
+\begin{kbox}
+\textbf{引理 2.2（模拟引理）}\quad 对任意平稳策略 $\pi$：
+\[
+Q^{\pi}-\Qh^{\pi}=\gamma\,(I-\gamma\Ph^{\pi})^{-1}(P-\Ph)\,V^{\pi}.
+\]
+思路：利用 $Q^{\pi}=(I-\gamma P^{\pi})^{-1}r$ 及其在 $\Mh$ 中的对应式，对两个矩阵逆做差并化简；最后用 $(P^{\pi}-\Ph^{\pi})Q^{\pi}=(P-\Ph)V^{\pi}$。它把真实与经验值函数之差精确表示为“模型误差作用在真实值函数上、再经步数算子放大”。
+
+\medskip
+\textbf{引理 2.3}\quad 对任意平稳策略 $\pi$ 与向量 $v$：$\big\|(I-\gamma P^{\pi})^{-1}v\big\|_{\infty}\le\frac{1}{1-\gamma}\|v\|_{\infty}$。思路：设 $w$ 为像，利用 $P^{\pi}$ 行随机性得 $\|v\|_{\infty}\ge(1-\gamma)\|w\|_{\infty}$。
+\end{kbox}
+
+\textbf{命题 2.1 证明思路}：（一）模型精度——对每个 $(s,a)$ 用离散分布的 $\ell_1$ 集中不等式（样本数 $N$、维度 $|\bS|$，误差约 $\sqrt{|\bS|\log(1/\delta')/N}$），再对 $|\bS||\bA|$ 个对做并联界。（二）一致值精度——由引理 2.2 与 2.3，$\|Q^{\pi}-\Qh^{\pi}\|_{\infty}\le\frac{\gamma}{1-\gamma}\|(P-\Ph)V^{\pi}\|_{\infty}$；而 $(P-\Ph)V^{\pi}$ 的每个分量是两分布下期望之差，可由 $\ell_1$ 模型误差乘 $\|V^{\pi}\|_{\infty}\le\frac{1}{1-\gamma}$ 控制，合并即得 $\epsilon$。（三）规划精度——由 $|\sup_x f-\sup_x g|\le\sup_x|f-g|$ 得 $\|\Qh^{\star}-Q^{\star}\|_{\infty}\le\epsilon$；再用 $\pih^{\star}$ 在 $\Mh$ 中的最优性（$\Qh^{\pih^{\star}}=\Qh^{\star}$）做三角不等式得 $2\epsilon$。
+
+\paragraph{热身的意义与不足。}命题 2.1 给出的“一致值精度”是很强的保证——$\Qh^{\pi}$ 对\textbf{每个}策略同时逼近 $Q^{\pi}$。但规划只需找到\textbf{一个}近似最优策略（或把 $Q^{\star}$ 估准到足以恢复它），一致保证的代价是必须把每个转移分布在 $\ell_1$ 意义下估准，导致样本数按模型参数量 $|\bS|^{2}|\bA|$ 缩放。本章其余部分回答：若只瞄准规划所需，能好多少？答案是可降到（除步数与对数因子外）$|\bS||\bA|$——这是强化学习中“\textbf{不学世界模型也能近似最优行动}”的第一个具体体现。
+
+\section{次线性样本复杂度}
+
+本节以 $|\bS||\bA|N$ 计样本总数（$N$ 为每个状态--动作对的查询次数），先给出一个粗糙但有启发性的界。
+
+\begin{kbox}
+\textbf{命题 2.4（粗糙值界）}\quad 固定 $\delta\in(0,1)$。以概率至少 $1-\delta$：
+\[
+\|Q^{\star}-\Qh^{\star}\|_{\infty}\le\Delta_{\delta,N},\qquad
+\|Q^{\star}-\Qh^{\pi^{\star}}\|_{\infty}\le\Delta_{\delta,N},\qquad
+\Delta_{\delta,N}:=\frac{\gamma}{(1-\gamma)^{2}}\sqrt{\frac{2\log(2|\bS||\bA|/\delta)}{N}}.
+\]
+\end{kbox}
+
+第一式给出估计 $Q^{\star}$ 本身的次线性速率。把估计误差转成策略保证的通用（但略悲观）途径是第一章的 $Q$ 误差放大引理（引理 1.11）：由于 $\pih^{\star}$ 对 $\Qh^{\star}$ 贪心，
+\[
+\|V^{\star}-V^{\pih^{\star}}\|_{\infty}\le\frac{2}{1-\gamma}\|\Qh^{\star}-Q^{\star}\|_{\infty}\le\frac{2}{1-\gamma}\Delta_{\delta,N},
+\qquad
+\|Q^{\star}-Q^{\pih^{\star}}\|_{\infty}\le\frac{2\gamma}{1-\gamma}\Delta_{\delta,N}.
+\]
+
+\paragraph{“步数放大”现象。}由命题 2.4，达到 $\|Q^{\star}-\Qh^{\star}\|_{\infty}\le\epsilon$ 需要 $N\gtrsim\frac{1}{(1-\gamma)^{4}}\cdot\frac{\log(|\bS||\bA|/\delta)}{\epsilon^{2}}$；若再经通用的 $Q$→策略转换，会额外损失一个 $1/(1-\gamma)$ 因子，即 $N\gtrsim\frac{1}{(1-\gamma)^{6}}\cdot\frac{\log(|\bS||\bA|/\delta)}{\epsilon^{2}}$。这一额外步数代价是最坏情形误差传播的产物；本章后续精细分析的主要目标之一就是消除它——最终\textbf{值估计与近似最优规划具有相同的有效步数依赖}（至常数与对数因子）。
+
+命题 2.4 的证明用到一条贯穿全章的规划型比较引理：
+
+\begin{kbox}
+\textbf{引理 2.5（逐分量界）}\quad 设 $\pi^{\star}$、$\pih^{\star}$ 分别为 $M$、$\Mh$ 中的最优策略，则（逐分量）
+\[
+Q^{\star}-\Qh^{\star}\;\le\;\gamma\,(I-\gamma\Ph^{\pi^{\star}})^{-1}(P-\Ph)\,V^{\star},\qquad
+Q^{\star}-\Qh^{\star}\;\ge\;\gamma\,(I-\gamma\Ph^{\pih^{\star}})^{-1}(P-\Ph)\,V^{\star}.
+\]
+思路：定义经验 MDP 中策略 $\pi$ 的贝尔曼评估算子 $\widehat{\mathcal{T}}^{\pi}$，其唯一不动点是 $\Qh^{\pi}$。上界方向：由 $\Qh^{\star}\ge\Qh^{\pi^{\star}}$ 化归到比较 $Q^{\star}$ 与 $\Qh^{\pi^{\star}}$，再用不动点恒等式 $Q^{\star}-\Qh^{\pi^{\star}}=(I-\gamma\Ph^{\pi^{\star}})^{-1}\big(Q^{\star}-\widehat{\mathcal{T}}^{\pi^{\star}}Q^{\star}\big)$，并利用 $\pi^{\star}$ 对 $Q^{\star}$ 的贪心性把括号项化为 $\gamma(P-\Ph)V^{\star}$。下界方向类似，从 $\Qh^{\star}=\Qh^{\pih^{\star}}$ 出发，用 $Q^{\star}(s',\pih^{\star}(s'))\le V^{\star}(s')$ 放缩，并借助 $(I-\gamma\Ph^{\pih^{\star}})^{-1}$ 元素非负保序。
+\end{kbox}
+
+\textbf{命题 2.4 证明思路}：两侧误差最终都归约为控制 $\|(P-\Ph)V^{\star}\|_{\infty}$（各乘 $\frac{\gamma}{1-\gamma}$）。固定 $(s,a)$，$(\Ph V^{\star})(s,a)$ 是 $N$ 个独立样本上 $V^{\star}$ 的经验均值，且 $0\le V^{\star}\le\frac{1}{1-\gamma}$，Hoeffding 不等式加并联界给出
+\[
+\|(P-\Ph)V^{\star}\|_{\infty}\le\frac{1}{1-\gamma}\sqrt{\frac{2\log(2|\bS||\bA|/\delta)}{N}}.
+\]
+\textbf{关键观察}：这里只需对\textbf{单个固定函数} $V^{\star}$ 集中，而非对所有策略的值函数一致集中——这正是绕过 $|\bS|^{2}|\bA|$、仅付出 $\log(|\bS||\bA|)$ 的原因。
+
+\section{极小极大最优样本复杂度（与基于模型方法）}
+
+本节的主信息：简单的基于模型方法——用样本估计 $\Ph$、然后在经验 MDP 中规划（“插入式/plug-in”估计）——已达到对 $|\bS||\bA|$、$\epsilon$、$(1-\gamma)$ 的最优依赖（至对数因子）。
+
+\subsection{折扣情形}
+
+\begin{kbox}
+\textbf{定理 2.6（极小极大上界：折扣情形）}\quad 存在绝对常数 $c$，对每个 $(s,a)$ 采 $N$ 个独立样本（总数 $|\bS||\bA|N$），记 $\pih^{\star},\Qh^{\star}$ 为经验 MDP 的最优策略与最优 $Q$ 函数。
+\begin{itemize}
+\item \textbf{值估计}：若 $\epsilon\le1$ 且
+$|\bS||\bA|N\ge\dfrac{c\,|\bS||\bA|\log(c|\bS||\bA|/\delta)}{(1-\gamma)^{3}\,\epsilon^{2}}$，
+则以概率至少 $1-\delta$，$\|\Qh^{\star}-Q^{\star}\|_{\infty}\le\epsilon$；
+\item \textbf{近似最优规划}：若 $\epsilon\le1/\sqrt{1-\gamma}$ 且同样的样本条件成立，则以概率至少 $1-\delta$，$\|Q^{\pih^{\star}}-Q^{\star}\|_{\infty}\le\epsilon$。
+\end{itemize}
+\end{kbox}
+
+原书只证明值估计部分（见第 4 节的分析）；规划保证更精细——黑箱地套用引理 1.11 会多损失 $1/(1-\gamma)$（前述步数放大），第二条表明借助更精细的（方差敏感的）论证可以避免这一放大。另见 2.5 节关于用其他算法改进对 $\epsilon$ 的技术性“预热”限制的讨论。
+
+\begin{kbox}
+\textbf{定理 2.7（极小极大下界：折扣情形）}\quad 称估计器 $A$ 在 MDP $M$ 上是 $(\epsilon,\delta)$-好的，若它以概率至少 $1-\delta$ 输出满足 $\|\Qh^{\star}-Q^{\star}\|_{\infty}\le\epsilon$ 的估计。存在绝对常数 $\epsilon_{0},\delta_{0},c$ 与一族 MDP $\mathcal{M}$，使得对所有 $\epsilon\in(0,\epsilon_{0})$、$\delta\in(0,\delta_{0})$，任何在 $\mathcal{M}$ 中每个 MDP 上都 $(\epsilon,\delta)$-好的算法必须使用至少
+\[
+\frac{c\,|\bS||\bA|}{(1-\gamma)^{3}}\cdot\frac{\log(c/\delta)}{\epsilon^{2}}
+\]
+个生成模型样本。因此基于模型方法在对 $|\bS||\bA|$、$(1-\gamma)$、$\epsilon$ 的依赖上是极小极大最优的（至对数因子）。
+\end{kbox}
+
+\paragraph{如何解读步数依赖。}由 $r\in[0,1]$ 知 $\|Q^{\star}\|_{\infty}\le\frac{1}{1-\gamma}$，故加性误差 $\frac{\epsilon}{1-\gamma}$ 对应量级 $\epsilon$ 的\textbf{相对}精度。等价地定义归一化值函数 $\bar{Q}^{\pi}:=(1-\gamma)Q^{\pi}$（满足 $\|\bar{Q}^{\pi}\|_{\infty}\le1$），对 $\bar{Q}$ 要求加性误差 $\epsilon$ 即对 $Q$ 要求 $\epsilon/(1-\gamma)$。代入定理 2.6（忽略对数因子与对 $\epsilon$ 的温和限制），常数精度估计 $\bar{Q}^{\star}$ 的极小极大样本数约为
+\[
+\text{样本数}\;\approx\;\frac{|\bS||\bA|}{1-\gamma}\cdot\frac{1}{\epsilon^{2}},
+\]
+即归一化后对有效步数的依赖\textbf{本质上是线性的}——未归一化界里多出的 $(1-\gamma)^{-1}$ 幂次主要在补偿 $Q^{\star}$ 本身按 $(1-\gamma)^{-1}$ 增长这一事实。
+
+\subsection{有限步数情形}
+
+设可查询任意三元组 $(s,a,h)$ 获得独立样本 $s'\sim P_h(\cdot\mid s,a)$（奖励视为确定），对每个 $(s,a,h)$ 采 $N$ 个样本构造经验核 $\Ph_h$，总样本数 $H|\bS||\bA|N$。原书不加证明地给出：
+
+\begin{kbox}
+\textbf{定理 2.8（基于模型的规划：有限步数）}\quad 存在绝对常数 $c$，对任意 $\delta\in(0,1)$，以概率至少 $1-\delta$：
+\[
+\|Q^{\star}_{0}-\Qh^{\star}_{0}\|_{\infty}\;\le\;cH\sqrt{\frac{\log(c|\bS||\bA|/\delta)}{N}}+cH\,\frac{\log(c|\bS||\bA|/\delta)}{N},
+\]
+且经验 MDP 的最优策略 $\pih^{\star}$ 满足同形式的次优性界 $\|Q^{\star}_{0}-Q^{\pih^{\star}}_{0}\|_{\infty}$。等价地（忽略低阶项），达到 $\epsilon$ 精度只需
+\[
+N\gtrsim\frac{H^{2}}{\epsilon^{2}}\log\frac{|\bS||\bA|}{\delta},
+\qquad\text{即总样本数}\;\gtrsim\;\frac{H^{3}|\bS||\bA|}{\epsilon^{2}}\log\frac{|\bS||\bA|}{\delta}.
+\]
+\end{kbox}
+
+对 $H$ 的依赖看似与折扣情形不同，但二者不指定 $\gamma$ 与有效步数的对应就无法直接比较；粗略取 $H\asymp\frac{1}{1-\gamma}$ 时，主导阶的缩放至常数与对数因子一致。同样意义下的极小极大下界表明上述速率对有限步数生成模型也是最优的（原书略去证明）。
+
+\section{分析：值估计定理的证明}
+
+本节证明值估计保证（定理 2.9，即定理 2.6 第一条的精确形式）：以概率至少 $1-\delta$，
+\[
+\|Q^{\star}-\Qh^{\star}\|_{\infty}\;\le\;c\gamma\sqrt{\frac{1}{(1-\gamma)^{3}}\cdot\frac{\log(c|\bS||\bA|/\delta)}{N}}\;+\;\frac{c\gamma}{(1-\gamma)^{3}}\cdot\frac{\log(c|\bS||\bA|/\delta)}{N}.
+\]
+把 $(1-\gamma)^{-4}$（Hoeffding 路线）改进到 $(1-\gamma)^{-3}$ 的关键有二：用\textbf{方差敏感的 Bernstein 界}替换最坏情形界，并利用\textbf{方差的贝尔曼式递归}。
+
+\subsection{方差引理}
+
+对向量 $V\in\R^{|\bS|}$ 逐分量定义 $\mathrm{Var}_{P}(V)(s,a):=\E_{s'\sim P(\cdot\mid s,a)}[V(s')^{2}]-\big(\E_{s'}[V(s')]\big)^{2}$，即 $\mathrm{Var}_{P}(V)=P(V^{2})-(PV)^{2}$（平方按分量理解）。
+
+\begin{kbox}
+\textbf{引理 2.10（Bernstein 偏差界）}\quad 以概率至少 $1-\delta$，对所有 $(s,a)$ 同时成立（逐分量）：
+\[
+\big|(P-\Ph)V^{\star}\big|\;\le\;\sqrt{\frac{2\log(2|\bS||\bA|/\delta)}{N}}\,\sqrt{\mathrm{Var}_{P}(V^{\star})}\;+\;\frac{1}{1-\gamma}\cdot\frac{2\log(2|\bS||\bA|/\delta)}{3N}\,\mathbf{1}.
+\]
+思路：对固定 $(s,a)$ 把 Bernstein 不等式用于 i.i.d.\ 变量 $V^{\star}(s'_{1}),\dots,V^{\star}(s'_{N})$（取值范围 $\le\frac{1}{1-\gamma}$、方差恰为 $\mathrm{Var}_{P(\cdot\mid s,a)}(V^{\star})$），再并联界。
+\end{kbox}
+
+于是问题转化为控制方差项经步数算子的传播，例如 $\|(I-\gamma\Ph^{\pi})^{-1}\sqrt{\mathrm{Var}_{P}(V^{\star})}\|_{\infty}$。为此定义\textbf{折扣回报的条件方差} $\Sigma^{\pi}_{M}(s,a):=\E\big[\big(\sum_{t}\gamma^{t}r(s_t,a_t)-Q^{\pi}_{M}(s,a)\big)^{2}\,\big|\,s_0=s,a_0=a\big]$。由奖励确定，回报的全部随机性来自后继状态，故 $\|\Sigma^{\pi}_{M}\|_{\infty}\le\frac{\gamma^{2}}{(1-\gamma)^{2}}$。
+
+\begin{kbox}
+\textbf{引理 2.11（$\Sigma$ 的贝尔曼一致性）}\quad 对任意 MDP $M$ 与策略 $\pi$：
+\[
+\Sigma^{\pi}_{M}=\gamma^{2}\,\mathrm{Var}_{P}\!\big(V^{\pi}_{M}\big)+\gamma^{2}P^{\pi}\Sigma^{\pi}_{M}\quad(\text{式 2.1}).
+\]
+证明留作练习（把回报写成 $r+\gamma\cdot$未来回报，用全方差法则）。
+
+\medskip
+\textbf{引理 2.12（偏差的加权和）}\quad 对任意策略 $\pi$ 与 MDP $M$：
+\[
+\Big\|(I-\gamma P^{\pi})^{-1}\sqrt{\mathrm{Var}_{P}(V^{\pi}_{M})}\,\Big\|_{\infty}\;\le\;\sqrt{\frac{2}{(1-\gamma)^{3}}}.
+\]
+思路（三步）：(1) $(1-\gamma)(I-\gamma P^{\pi})^{-1}$ 的每行是概率分布，对凹函数 $\sqrt{\cdot}$ 逐行用 Jensen 不等式，把“逆算子作用于 $\sqrt{v}$”化为“$\sqrt{\text{逆算子作用于 }v}$”并付出 $\frac{1}{\sqrt{1-\gamma}}$；(2) 对非负向量证明 $\|(I-\gamma P^{\pi})^{-1}u\|_{\infty}\le2\|(I-\gamma^{2}P^{\pi})^{-1}u\|_{\infty}$（把前者分解为 $(1-\gamma)(I-\gamma P^{\pi})^{-1}w+\gamma w$ 并套引理 2.3）；(3) 由式 (2.1)，$(I-\gamma^{2}P^{\pi})^{-1}\mathrm{Var}_{P}(V^{\pi})=\frac{1}{\gamma^{2}}\Sigma^{\pi}_{M}$，代入 $\|\Sigma^{\pi}_{M}\|_{\infty}$ 的界后开方即得 $(1-\gamma)^{-3/2}$。
+\end{kbox}
+
+\textbf{直觉}：$\sum_{t}\gamma^{t}$“方差之和”若逐项用最坏界会得到 $(1-\gamma)^{-1}\times(1-\gamma)^{-2}$；但方差沿轨迹满足贝尔曼递归、可整体折算为回报的总方差 $\Sigma$（其量级只有 $(1-\gamma)^{-2}$），于是开方后总代价是 $(1-\gamma)^{-3/2}$ 而非 $(1-\gamma)^{-2}$——这正是节省一个步数因子的来源。
+
+\subsection{完成证明}
+
+Bernstein 界中的方差 $\mathrm{Var}_{P}(V^{\star})$ 涉及真实的 $P$ 与 $V^{\star}$，需换成可与引理 2.12 匹配的经验量：
+
+\begin{kbox}
+\textbf{引理 2.13（方差比较）}\quad 以概率至少 $1-\delta$，逐分量有
+\[
+\mathrm{Var}_{P}(V^{\star})\le2\,\mathrm{Var}_{\Ph}\big(\Vh^{\pi^{\star}}\big)+\Delta'_{\delta,N}\mathbf{1},
+\qquad
+\mathrm{Var}_{P}(V^{\star})\le2\,\mathrm{Var}_{\Ph}\big(\Vh^{\star}\big)+\Delta'_{\delta,N}\mathbf{1},
+\]
+其中 $\Delta'_{\delta,N}=\frac{1}{(1-\gamma)^{2}}\sqrt{\frac{18\log(6|\bS||\bA|/\delta)}{N}}+\frac{4}{(1-\gamma)^{4}}\cdot\frac{\log(6|\bS||\bA|/\delta)}{N}$。
+思路：先做代数分解 $\mathrm{Var}_{P}(V^{\star})=\mathrm{Var}_{\Ph}(V^{\star})+(P-\Ph)(V^{\star})^{2}-\big((PV^{\star})^{2}-(\Ph V^{\star})^{2}\big)$；中间两项用 Hoeffding 加并联界控制（第二项用平方差分解 $x^{2}-y^{2}=(x+y)(x-y)$）；首项再用 $\mathrm{Var}(X+Y)\le2\mathrm{Var}(X)+2\mathrm{Var}(Y)$ 换成 $2\mathrm{Var}_{\Ph}(\Vh^{\pi^{\star}})+2\|V^{\star}-\Vh^{\pi^{\star}}\|_{\infty}^{2}$，其中距离项由命题 2.4 控制。第二条同理（对 $\Vh^{\star}$ 分解）。
+\end{kbox}
+
+\begin{kbox}
+\textbf{推论 2.14}\quad 以概率至少 $1-\delta$，逐分量有
+\[
+\big|(P-\Ph)V^{\star}\big|\;\le\;c\sqrt{\frac{\mathrm{Var}_{\Ph}(\Vh^{\pi^{\star}})\,\log(c|\bS||\bA|/\delta)}{N}}+\Delta''_{\delta,N}\mathbf{1}
+\quad\big(\text{以及 }\Vh^{\star}\text{ 版本}\big),
+\]
+其中 $\Delta''_{\delta,N}=\frac{c}{1-\gamma}\big(\frac{\log(c|\bS||\bA|/\delta)}{N}\big)^{3/4}+\frac{c}{(1-\gamma)^{2}}\cdot\frac{\log(c|\bS||\bA|/\delta)}{N}$。由引理 2.10 与 2.13 结合 $\sqrt{a+b}\le\sqrt{a}+\sqrt{b}$ 得到。
+\end{kbox}
+
+\textbf{定理 2.9 证明思路}：分别控制引理 2.5 的上、下偏差。以上偏差为例：
+\[
+\|Q^{\star}-\Qh^{\star}\|_{\infty}\le\gamma\big\|(I-\gamma\Ph^{\pi^{\star}})^{-1}(P-\Ph)V^{\star}\big\|_{\infty},
+\]
+代入推论 2.14，方差主项化为 $\big\|(I-\gamma\Ph^{\pi^{\star}})^{-1}\sqrt{\mathrm{Var}_{\Ph}(\Vh^{\pi^{\star}})}\big\|_{\infty}$——注意这恰是\textbf{经验} MDP $\Mh$ 与策略 $\pi^{\star}$ 上的量（$\Vh^{\pi^{\star}}$ 是 $\pi^{\star}$ 在 $\Mh$ 中的值函数），可直接对 $\Mh$ 套用引理 2.12 得 $\sqrt{2/(1-\gamma)^{3}}$；余项用 $\|(I-\gamma\Ph^{\pi^{\star}})^{-1}\mathbf{1}\|_{\infty}\le\frac{1}{1-\gamma}$ 吸收。所得三项中间的 $(1-\gamma)^{-2}(\log/N)^{3/4}$ 项可用 $2ab\le a^{2}+b^{2}$ 吸收进另两项。下偏差用引理 2.5 第二式（$\pih^{\star}$ 替换 $\pi^{\star}$）重复同样论证，两侧合并即得定理。
+
+\section{文献注记与延伸阅读（要点）}
+
+生成模型（模拟器）框架由 Kearns 与 Singh (1999) 提出，他们证明基于模型与无模型方法的样本复杂度在步数与对数因子内相当。Kakade (2003) 给出了与命题 2.4 类似的改进速率。精确的值估计上界（定理 2.6 第一条）源自 Azar 等 (2013)，本章 2.4 节的分析基本沿用其技术；极小极大下界（定理 2.7）同样出自 Azar 等 (2013)。关于学得策略的次优性：朴素分析会放大 $(1-\gamma)^{-1}$，Sidford 等 (2018) 首次证明可避免该放大（用方差缩减的值迭代达到最优速率）；随后 Agarwal 等 (2020c) 证明朴素的基于模型（插入式）方法同样足以达到最优速率（定理 2.6 第二条）。此处的次优性界要求 $\epsilon\lesssim1/\sqrt{1-\gamma}$；Li 等 (2020) 证明用带扰动的基于模型算法可在全部有意义的精度范围（直到 $\epsilon\approx\frac{1}{1-\gamma}$）达到最优速率，而标准（无扰动）方法能否做到仍是公开问题。有限步数结果（2.3.2 节）沿 Azar 等 (2013) 的思路可得，且时变转移矩阵使次优性分析更简单（如 Yin 等 2021）。
+
+\vspace{1.2em}
+\begin{center}\rule{0.6\textwidth}{0.4pt}\end{center}
+{\small 说明：本文件为原书第二章的中文\textbf{学习摘要}，由 Claude 依据上传的原书 PDF 整理，用概述性语言重述内容，并非原文的逐句翻译。原书为受版权保护的工作草稿（作者：Alekh Agarwal, Kiant\'e Brantley, Nan Jiang, Sham M. Kakade, Wen Sun），完整细节、全部证明与练习请参阅原书。}
+
+\end{document}
